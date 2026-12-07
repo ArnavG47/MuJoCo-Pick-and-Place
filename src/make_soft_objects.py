@@ -13,14 +13,15 @@ How each object is built
    simulation cost does not grow with mesh detail. The fine mesh only sets the contact
    surface and what you see.
 
-Output: assets/objects/soft/<name>/{mesh, object, view}[_coarse].{obj, xml}, plus showcase.xml and catalog.json.
+Output: assets/objects/soft/<name>/{mesh, object, view}[_coarse].{obj, xml}, plus showcase.xml.
+Each object's entry (kind "soft") is written into assets/objects/catalog.json; other entries are kept.
     object.xml  only the flexcomp, no floor or options: the version to attach into the trial scene
     view.xml    floor + light + integrator="discrete", for the viewer
     *_coarse    same object with 2x longer mesh edges (~4x fewer vertices, ~2-3x faster); fine
                 folds are averaged out, broad folds remain. Use it for batch trials.
 Run from the project root:  python src/make_soft_objects.py
 
-All masses, stiffnesses and frictions are rough estimates (not measured); see catalog.json.
+All masses, stiffnesses and frictions are rough estimates (not measured); see assets/objects/catalog.json.
 
 Using these in the trial scene (checked with MuJoCo 3.16):
 - The scene needs <option integrator="discrete"/>. implicit/implicitfast refuse flex elasticity,
@@ -37,6 +38,7 @@ import os
 import numpy as np
 
 OUT_DIR = "assets/objects/soft"
+CATALOG_PATH = "assets/objects/catalog.json"   # one catalog for every object; keep in sync with src/objects.py
 EDGE_DEFAULT = 0.004      # m, target lattice spacing (mesh edge length) unless an object sets its own
 
 
@@ -538,7 +540,10 @@ def export(name, spec, params, suffix, edge_scale):
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
-    catalog, show, show_assets = {}, [], []
+    with open(CATALOG_PATH) as f:
+        catalog = json.load(f)
+    catalog = {k: v for k, v in catalog.items() if v["kind"] != "soft"}   # keep cube + rigid; soft rewritten below
+    show, show_assets = [], []
     cols = 5
     for i, (name, (cat, desc, spec, mass, young, nu, damp, mu, dof, rgba)) in enumerate(SUITE.items()):
         params = dict(mass=mass, young=f"{young:g}", poisson=nu, damping=damp, friction=mu, dof=dof, rgba=rgba)
@@ -554,7 +559,7 @@ def main():
                                    pos=fmt([(gx - (cols - 1) / 2) * 0.6, (1 - gy) * 0.6, 0])))
 
         size = fine["size"]
-        catalog[name] = dict(category=cat, description=desc, mass_kg=mass, young_pa=young, poisson=nu,
+        catalog[name] = dict(kind="soft", category=cat, description=desc, mass_kg=mass, young_pa=young, poisson=nu,
                              damping_s=damp, friction=mu, dof=dof,
                              size_mm=[round(v * 1000, 1) for v in size],
                              vertices=fine["verts"], vertices_coarse=coarse["verts"])
@@ -565,9 +570,10 @@ def main():
         f.write(SCENE.format(model="soft object suite", azimuth=90, center="0 0 0.05", extent=2.2,
                              texrep=40, floor=3, assets="\n    ".join(show_assets),
                              bodies="\n    ".join(show)))
-    with open(os.path.join(OUT_DIR, "catalog.json"), "w") as f:
+    with open(CATALOG_PATH, "w") as f:
         json.dump(catalog, f, indent=2)
-    print(f"\nwrote {len(SUITE)} objects to {OUT_DIR}/ (+ showcase.xml, catalog.json)")
+        f.write("\n")
+    print(f"\nwrote {len(SUITE)} objects to {OUT_DIR}/ (+ showcase.xml) and their entries to {CATALOG_PATH}")
 
 
 if __name__ == "__main__":

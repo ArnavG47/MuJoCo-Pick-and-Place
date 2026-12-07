@@ -25,7 +25,7 @@ p = 60_000 means the cup is 60 kPa below the room pressure.
 
 Usage (one call per physics step, BEFORE mj_step):
 
-    model = build_suction_scene(None, **SUCTION_DEFAULTS).compile()
+    model = build_suction_scene("cube", **SUCTION_DEFAULTS).compile()
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
     cups = VacuumCups(model, data,

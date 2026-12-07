@@ -1,5 +1,56 @@
 {
+  "cube": {
+    "kind": "cube",
+    "description": "50 mm cube already in models/table.xml",
+    "mass_kg": 0.1,
+    "size_mm": [
+      50,
+      50,
+      50
+    ]
+  },
+  "mug": {
+    "kind": "rigid",
+    "folder": "ACE_Coffee_Mug_Kristen_16_oz_cup",
+    "mass_kg": 0.35
+  },
+  "lego_figure": {
+    "kind": "rigid",
+    "folder": "Android_Lego",
+    "mass_kg": 0.1
+  },
+  "pill_bottle": {
+    "kind": "rigid",
+    "folder": "Beta_Glucan",
+    "mass_kg": 0.12
+  },
+  "ink_box": {
+    "kind": "rigid",
+    "folder": "Canon_Pixma_Ink_Cartridge_8",
+    "mass_kg": 0.05
+  },
+  "dino_toy": {
+    "kind": "rigid",
+    "folder": "Great_Dinos_Triceratops_Toy",
+    "mass_kg": 0.08
+  },
+  "flat_bottle": {
+    "kind": "rigid",
+    "folder": "JarroSil_Activated_Silicon",
+    "mass_kg": 0.15
+  },
+  "tall_bottle": {
+    "kind": "rigid",
+    "folder": "Jarrow_Formulas_Glucosamine_Hci_Mega_1000_100_ct",
+    "mass_kg": 0.2
+  },
+  "candy_box": {
+    "kind": "rigid",
+    "folder": "Nestle_Nips_Hard_Candy_Peanut_Butter",
+    "mass_kg": 0.12
+  },
   "polybag_small": {
+    "kind": "soft",
     "category": "package",
     "description": "T-shirt in a polybag, 220 x 160 x 40 mm",
     "mass_kg": 0.2,
@@ -17,6 +68,7 @@
     "vertices_coarse": 2562
   },
   "polybag_medium": {
+    "kind": "soft",
     "category": "package",
     "description": "Hoodie in a polybag, 330 x 250 x 60 mm",
     "mass_kg": 0.6,
@@ -34,6 +86,7 @@
     "vertices_coarse": 3392
   },
   "polybag_large": {
+    "kind": "soft",
     "category": "package",
     "description": "Jacket in a polybag, 450 x 350 x 90 mm",
     "mass_kg": 1.1,
@@ -51,6 +104,7 @@
     "vertices_coarse": 4594
   },
   "polybag_lumpy": {
+    "kind": "soft",
     "category": "package",
     "description": "Mixed small items in a polybag, 300 x 210 x 70 mm, uneven top",
     "mass_kg": 0.5,
@@ -68,6 +122,7 @@
     "vertices_coarse": 2690
   },
   "bubble_mailer": {
+    "kind": "soft",
     "category": "package",
     "description": "Padded envelope with a paperback inside, 240 x 330 x 24 mm",
     "mass_kg": 0.35,
@@ -85,6 +140,7 @@
     "vertices_coarse": 3530
   },
   "poly_tube": {
+    "kind": "soft",
     "category": "package",
     "description": "Rolled garment in a twisted polybag, 300 mm long, 90 mm diameter",
     "mass_kg": 0.3,
@@ -102,6 +158,7 @@
     "vertices_coarse": 2522
   },
   "rice_bag": {
+    "kind": "soft",
     "category": "package",
     "description": "1 kg bag of rice, 220 x 140 x 65 mm, crinkled film",
     "mass_kg": 1.0,
@@ -119,6 +176,7 @@
     "vertices_coarse": 2850
   },
   "water_bottle_500ml": {
+    "kind": "soft",
     "category": "bottle",
     "description": "500 ml PET water bottle, 65 mm x 205 mm, ribbed grip",
     "mass_kg": 0.52,
@@ -136,6 +194,7 @@
     "vertices_coarse": 2532
   },
   "water_bottle_1l": {
+    "kind": "soft",
     "category": "bottle",
     "description": "1 L PET water bottle, 80 mm x 270 mm, ribbed grip",
     "mass_kg": 1.03,
@@ -153,6 +212,7 @@
     "vertices_coarse": 3876
   },
   "squeeze_bottle": {
+    "kind": "soft",
     "category": "bottle",
     "description": "Shampoo bottle, oval 65 x 42 mm, 190 mm tall",
     "mass_kg": 0.4,
@@ -170,6 +230,7 @@
     "vertices_coarse": 2356
   },
   "foam_ball": {
+    "kind": "soft",
     "category": "ball",
     "description": "Foam stress ball, 70 mm",
     "mass_kg": 0.025,
@@ -187,6 +248,7 @@
     "vertices_coarse": 602
   },
   "rubber_ball": {
+    "kind": "soft",
     "category": "ball",
     "description": "Rubber play ball, 65 mm",
     "mass_kg": 0.065,
@@ -204,6 +266,7 @@
     "vertices_coarse": 488
   },
   "soft_play_ball": {
+    "kind": "soft",
     "category": "ball",
     "description": "Large soft play ball, 180 mm, panel seams",
     "mass_kg": 0.12,
@@ -221,6 +284,7 @@
     "vertices_coarse": 1352
   },
   "slipper": {
+    "kind": "soft",
     "category": "other",
     "description": "Closed-toe foam slipper, 270 mm, quilted upper",
     "mass_kg": 0.15,
@@ -238,6 +302,7 @@
     "vertices_coarse": 4218
   },
   "sponge": {
+    "kind": "soft",
     "category": "other",
     "description": "Kitchen sponge, 110 x 75 x 35 mm",
     "mass_kg": 0.015,

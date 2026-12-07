@@ -49,5 +49,5 @@ Edits are made in working copies under `assets/grippers/work/`.
 ## Soft objects (generated, no external source)
 - Made by `src/make_soft_objects.py` (procedural shapes + wrinkle/crease/rib/tread detail); no third-party meshes, no license terms.
 - Output in `assets/objects/soft/`: 15 objects (7 packages, 3 bottles, 3 balls, slipper, sponge), each with a fine and a `_coarse` mesh.
-- Mass, stiffness (Young's modulus), Poisson ratio, damping and friction are rough estimates of plausible real items, not measured. Values: `assets/objects/soft/catalog.json`.
+- Mass, stiffness (Young's modulus), Poisson ratio, damping and friction are rough estimates of plausible real items, not measured. Values: `assets/objects/catalog.json` (entries with kind "soft").
 - Wrinkles are fixed geometry (built into the mesh); the film does not wrinkle or unwrinkle during a trial.

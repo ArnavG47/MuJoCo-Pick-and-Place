@@ -10,7 +10,8 @@ python src/run_batch.py --objects sponge rice_bag --n 3 --seed 0 --record --out 
 Rep number r uses seed + r for BOTH tools, so both tools get the same random changes.
 Without --seed there is no randomisation (the smoke test).
 
-Soft objects (keys in assets/objects/soft/catalog.json) always use the vacuum suction model, and
+All object keys come from assets/objects/catalog.json. The default is every non-soft object.
+Soft objects always use the vacuum suction model, and
 with --record get one GIF per object and tool (rep 0 only): results/videos/soft_<tool>_<object>.gif.
 
 With --show, each trial opens its own window and closes it when done. Closing a window
@@ -22,7 +23,7 @@ import time
 
 import pandas as pd
 
-from objects import OBJECTS, SOFT_OBJECTS
+from objects import CATALOG
 from trial_runner import TOOLS, SUCTION_MODELS, run_trial
 
 OUT_CSV   = "results/smoke.csv"
@@ -31,7 +32,8 @@ VIDEO_DIR = "results/videos"
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--objects", nargs="+", default=["cube", *OBJECTS], help="object keys ('cube' = the Lesson 1 cube; soft keys from catalog.json also work)")
+    rigid_keys = [key for key in CATALOG if CATALOG[key]["kind"] != "soft"]   # the cube and the scanned objects
+    ap.add_argument("--objects", nargs="+", default=rigid_keys, help="keys in assets/objects/catalog.json ('cube' = the Lesson 1 cube)")
     ap.add_argument("--tools", nargs="+", default=list(TOOLS))
     ap.add_argument("--record", action="store_true", help="save a GIF per trial")
     ap.add_argument("--show", action="store_true", help="watch each trial in the viewer (real time)")
@@ -62,7 +64,7 @@ def main():
 
         video = None
         if args.record:
-            if obj in SOFT_OBJECTS:              # soft: one GIF per object and tool, rep 0 only
+            if CATALOG[obj]["kind"] == "soft":   # soft: one GIF per object and tool, rep 0 only
                 if rep == 0:
                     video = os.path.join(VIDEO_DIR, f"soft_{tool}_{obj}.gif")
             elif seed is not None:                 # randomised: one GIF per trial, named by its real seed
@@ -71,7 +73,7 @@ def main():
                 video = os.path.join(VIDEO_DIR, f"{tool}_{obj}.gif")
 
         t0 = time.time()
-        row = run_trial(tool, None if obj == "cube" else obj, show=args.show, hold=False,
+        row = run_trial(tool, obj, show=args.show, hold=False,
                         record=video, verbose=False, seed=seed,
                         suction_model=args.suction_model)
         if row is None:   # viewer window closed mid-trial

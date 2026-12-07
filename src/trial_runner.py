@@ -7,7 +7,7 @@ import math
 import imageio.v3 as iio
 from numpy.typing import NDArray
 from build_models import build_finger_scene, build_suction_scene, GRASP_Z, SUCTION_GRASP_Z, SUCTION_DEFAULTS, CLOSED_TIP_Z
-from objects import object_info, cube_info, soft_object_info, SOFT_OBJECTS, TABLE_TOP
+from objects import object_info, TABLE_TOP
 from suction import VacuumCups, RigidTarget
 from flex_contact import FlexTarget
 import sys
@@ -70,13 +70,13 @@ def classify(lift, max_slip, max_rot, final_pos, target_pos, z0, drop_code):
 
 
 TOOLS = {
-    "finger":  dict(build=lambda obj=None: build_finger_scene(obj),
+    "finger":  dict(build=build_finger_scene,
                     long_axis_x=False,   # objects.object_info: narrow side faces the fingers
                     grasp_z=GRASP_Z,
                     engage={"g_driving_actuator": 0.8}, #actuator name and ctrl value
                     release={"g_driving_actuator": 0.0},
                     drop_code="SLIP_OR_DROP"),
-    "suction": dict(build=lambda obj=None: build_suction_scene(obj, **SUCTION_DEFAULTS),
+    "suction": dict(build=lambda obj: build_suction_scene(obj, **SUCTION_DEFAULTS),
                     long_axis_x=True,    # long side along the cup spacing
                     grasp_z= SUCTION_GRASP_Z,
                     engage={"s_left_vacuum": 1, "s_right_vacuum": 1},
@@ -409,12 +409,12 @@ def make_camera() -> mujoco.MjvCamera:
     return cam
 
 
-def run_trial(tool_name: str, obj: str | None = None, show: bool = False,
+def run_trial(tool_name: str, obj: str = "cube", show: bool = False,
               record: str | None = None, verbose: bool = True, hold: bool = True, seed: int | None = None,
               suction_model: str = "adhesion") -> dict | None:
     """Run one pick-and-place trial. Returns a result row (dict), or None if the viewer was closed mid-trial.
 
-    tool_name: key in TOOLS. obj: key in objects.OBJECTS or objects.SOFT_OBJECTS, or None for the cube.
+    tool_name: key in TOOLS. obj: key in objects.CATALOG.
     show: open the passive viewer and run in real time. record: path to save a GIF, or None.
     hold: with show, keep the window open after the trial until you close it (False = close it automatically).
     suction_model: "adhesion" (MuJoCo adhesion actuators, the original behaviour) or "vacuum"
@@ -425,13 +425,10 @@ def run_trial(tool_name: str, obj: str | None = None, show: bool = False,
     if suction_model not in SUCTION_MODELS:
         raise ValueError(f"suction_model must be one of {SUCTION_MODELS}, got {suction_model!r}")
     tool = TOOLS[tool_name]
-    is_soft = obj in SOFT_OBJECTS
-    if is_soft:
-        info = soft_object_info(obj, tool["long_axis_x"])
-        if tool_name == "suction":
-            suction_model = "vacuum"
-    else:
-        info = cube_info() if obj is None else object_info(obj, tool["long_axis_x"])
+    info = object_info(obj, tool["long_axis_x"])
+    is_soft = info["kind"] == "soft"
+    if is_soft and tool_name == "suction":
+        suction_model = "vacuum"
     SCHEDULE = build_schedule(make_phases(grasp_point(tool_name, info)), START)
 
 
@@ -683,6 +680,6 @@ def soft_row(tool_name, info, code, fails, soft) -> dict:
 if __name__ == "__main__":
     # python src/trial_runner.py finger|suction [object_key]   (no object = the cube)
     tool_name = sys.argv[1] if len(sys.argv) > 1 else "finger"
-    obj = sys.argv[2] if len(sys.argv) > 2 else None
+    obj = sys.argv[2] if len(sys.argv) > 2 else "cube"
     run_trial(tool_name, obj, show=True)
 

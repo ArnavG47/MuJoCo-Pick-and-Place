@@ -1,5 +1,5 @@
 import mujoco
-from objects import add_object, SOFT_OBJECTS, soft_object_info
+from objects import add_object, object_info, CATALOG
 from flex_contact import flex_scene_xml
 
 SCENE_XML = "models/table.xml"
@@ -17,7 +17,7 @@ WELD_SOLREF = [0.002, 1]
 FLANGE_START = [0, 0, 0.7]
 
 def make_soft_table_scene(key: str) -> mujoco.MjSpec:
-    """Table scene with soft object `key` (catalog.json) in place of the cube.
+    """Table scene with soft object `key` (objects.CATALOG) in place of the cube.
 
     MjSpec.attach() drops flexes, so the <flexcomp> text goes into the XML before it is parsed.
     Soft objects need the "discrete" integrator (MuJoCo 3.16 refuses flex elasticity under
@@ -25,7 +25,7 @@ def make_soft_table_scene(key: str) -> mujoco.MjSpec:
     """
     with open(SCENE_XML) as f:
         text = f.read()
-    flex_xml = flex_scene_xml(key, pos=soft_object_info(key, False)["pos"], coarse=True)
+    flex_xml = flex_scene_xml(key, pos=object_info(key, False)["pos"], coarse=True)
     text = text.replace("</worldbody>", flex_xml + "\n  </worldbody>")
     scene = mujoco.MjSpec.from_string(text)
     scene.delete(scene.body("cube"))
@@ -33,12 +33,14 @@ def make_soft_table_scene(key: str) -> mujoco.MjSpec:
     return scene
 
 
-def make_flange_scene(soft_obj: str | None = None):
-    """soft_obj: key in objects.SOFT_OBJECTS to start from a table scene with that soft object."""
-    if soft_obj is None:
-        scene = mujoco.MjSpec.from_file(str(SCENE_XML))
+def make_flange_scene(obj: str, long_axis_x: bool):
+    """Table scene with object `obj` (key in objects.CATALOG) and a free flange body for the tool.
+    long_axis_x: how to turn the object, see objects.object_info."""
+    kind = CATALOG[obj]["kind"]
+    if kind == "soft":
+        scene = make_soft_table_scene(obj)
     else:
-        scene = make_soft_table_scene(soft_obj)
+        scene = mujoco.MjSpec.from_file(str(SCENE_XML))   # has the cube in it
 
     #create a normal carrier body which will have a real velocity unlike a mocap
     flange = scene.worldbody.add_body(name="flange", pos=FLANGE_START)
@@ -51,6 +53,9 @@ def make_flange_scene(soft_obj: str | None = None):
     
     # add a frame to the flange body, rotated by FLIP_DOWN
     frame = flange.add_frame(name="rot_frame", quat=[0, 1, 0, 0])
+
+    if kind == "rigid":
+        add_object(scene, obj, long_axis_x)   # swaps the cube for the scanned object
     return scene, flange, frame
 
 def add_wrist_ft(scene: mujoco.MjSpec, body_name: str):
@@ -73,14 +78,9 @@ def add_wrist_ft(scene: mujoco.MjSpec, body_name: str):
                      objtype=mujoco.mjtObj.mjOBJ_SITE, objname="ft")
 
 
-def build_finger_scene(obj: str | None = None) -> mujoco.MjSpec:
-    """obj: key in objects.OBJECTS or objects.SOFT_OBJECTS, or None for the cube."""
-    if obj in SOFT_OBJECTS:
-        scene, flange, frame = make_flange_scene(soft_obj=obj)
-    else:
-        scene, flange, frame = make_flange_scene()
-        if obj is not None:
-            add_object(scene, obj, long_axis_x=False)   # narrow side faces the fingers
+def build_finger_scene(obj: str = "cube") -> mujoco.MjSpec:
+    """obj: key in objects.CATALOG."""
+    scene, flange, frame = make_flange_scene(obj, long_axis_x=False)   # narrow side faces the fingers
     gripper = mujoco.MjSpec.from_file(str(GRIPPER_XML))
 
     # TODO 2: attach the gripper spec into that frame with PREFIX
@@ -129,15 +129,9 @@ def make_epick_spec(cup_r: float, spacing: float, f_cup: float) -> mujoco.MjSpec
         actuator.set_to_adhesion(f_cup)
     return spec
 
-def build_suction_scene(obj: str | None = None, **params) -> mujoco.MjSpec:
-    """obj: key in objects.OBJECTS or objects.SOFT_OBJECTS, or None for the cube.
-    params: make_epick_spec args."""
-    if obj in SOFT_OBJECTS:
-        scene, flange, frame = make_flange_scene(soft_obj=obj)
-    else:
-        scene, flange, frame = make_flange_scene()
-        if obj is not None:
-            add_object(scene, obj, long_axis_x=True)    # long side runs along the cup spacing
+def build_suction_scene(obj: str = "cube", **params) -> mujoco.MjSpec:
+    """obj: key in objects.CATALOG. params: make_epick_spec args."""
+    scene, flange, frame = make_flange_scene(obj, long_axis_x=True)    # long side runs along the cup spacing
     suction = make_epick_spec(**params)
 
     # TODO 2: attach the suction spec into that frame with PREFIX

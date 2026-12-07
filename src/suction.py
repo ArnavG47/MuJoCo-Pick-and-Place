@@ -25,13 +25,13 @@ p = 60_000 means the cup is 60 kPa below the room pressure.
 
 Usage (one call per physics step, BEFORE mj_step):
 
-    model = build_suction_scene("cube", **SUCTION_DEFAULTS).compile()
+    model = build_suction_scene("cube", **SUCTION_DEFAULTS).compile()   # any catalog key
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
     cups = VacuumCups(model, data,
                       cups=[("s_left_cup",  "s_left_cup_site",  "s_left_vacuum"),
                             ("s_right_cup", "s_right_cup_site", "s_right_vacuum")],
-                      target=RigidTarget(model, model.body("cube").id))
+                      target=RigidTarget(model, model.body("obj_model").id))
     for _ in range(n_steps):
         data.ctrl[...] = ...            # valve command: ctrl >= 0.5 means vacuum ON
         cups.step()
@@ -150,14 +150,14 @@ class Target(Protocol):
 
 
 class RigidTarget:
-    """A rigid body being picked (the cube, or a Google Scanned Object).
+    """A rigid body being picked (any rigid catalog object, e.g. the cube or a scanned object).
 
     Only this body's COLLISION geoms are ray-cast (contype or conaffinity != 0): those are the
     surfaces the cup physically touches. Visual-only meshes, the cups themselves, the table and
     every other body are ignored, so a ray can never "seal" on the wrong thing.
 
     model:   compiled MjModel.
-    body_id: integer id of the body (e.g. model.body("cube").id), not its name.
+    body_id: integer id of the body (e.g. model.body("obj_model").id), not its name.
     """
 
     def __init__(self, model: mujoco.MjModel, body_id: int):

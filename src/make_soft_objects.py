@@ -542,7 +542,7 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     with open(CATALOG_PATH) as f:
         catalog = json.load(f)
-    catalog = {k: v for k, v in catalog.items() if v["kind"] != "soft"}   # keep cube + rigid; soft rewritten below
+    catalog = {k: v for k, v in catalog.items() if v["kind"] != "soft"}   # keep rigid; soft rewritten below
     show, show_assets = [], []
     cols = 5
     for i, (name, (cat, desc, spec, mass, young, nu, damp, mu, dof, rgba)) in enumerate(SUITE.items()):

@@ -10,7 +10,7 @@ python src/run_batch.py --objects sponge rice_bag --n 3 --seed 0 --record --out 
 Rep number r uses seed + r for BOTH tools, so both tools get the same random changes.
 Without --seed there is no randomisation (the smoke test).
 
-All object keys come from assets/objects/catalog.json. The default is every non-soft object.
+All object keys come from assets/objects/catalog.json. The default is every object in it (rigid and soft).
 Soft objects always use the vacuum suction model, and
 with --record get one GIF per object and tool (rep 0 only): results/videos/soft_<tool>_<object>.gif.
 
@@ -32,17 +32,31 @@ VIDEO_DIR = "results/videos"
 
 def main():
     ap = argparse.ArgumentParser()
-    rigid_keys = [key for key in CATALOG if CATALOG[key]["kind"] != "soft"]   # the cube and the scanned objects
-    ap.add_argument("--objects", nargs="+", default=rigid_keys, help="keys in assets/objects/catalog.json ('cube' = the Lesson 1 cube)")
+    rigid_keys = [k for k, v in CATALOG.items() if v["kind"] == "rigid"]
+    soft_keys = [k for k, v in CATALOG.items() if v["kind"] == "soft"]
+    ap.add_argument("--objects", nargs="+", default=list(CATALOG),
+                    help="'rigid', 'soft', and/or keys in assets/objects/catalog.json (default: all of them, in file order)")
     ap.add_argument("--tools", nargs="+", default=list(TOOLS))
     ap.add_argument("--record", action="store_true", help="save a GIF per trial")
     ap.add_argument("--show", action="store_true", help="watch each trial in the viewer (real time)")
     ap.add_argument("--n", type=int, default=1, help="number of reps for each object and tool")
     ap.add_argument("--seed", type=int, default=None, help="first seed; leave out for no randomisation")
     ap.add_argument("--out", default=OUT_CSV)
-    ap.add_argument("--suction-model", choices=SUCTION_MODELS, default="adhesion",
+    ap.add_argument("--suction-model", choices=SUCTION_MODELS, default="vacuum",
                     help="suction physics: adhesion actuators (original) or the vacuum model in src/suction.py")
     args = ap.parse_args()
+    # swap the group words "rigid" / "soft" for the catalog keys they stand for
+    objects = []
+    for name in args.objects:
+        if name == "rigid":
+            objects += rigid_keys          # adds every rigid key to the list
+        elif name == "soft":
+            objects += soft_keys
+        elif name in CATALOG:
+            objects.append(name)           # a single object key, as before
+        else:
+            ap.error(f"unknown object {name!r}: use rigid, soft or a key from catalog.json")
+    args.objects = objects    
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     if args.record:

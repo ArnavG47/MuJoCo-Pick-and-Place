@@ -1,52 +1,47 @@
 {
   "cube": {
-    "kind": "cube",
-    "description": "50 mm cube already in models/table.xml",
-    "mass_kg": 0.1,
-    "size_mm": [
-      50,
-      50,
-      50
-    ]
+    "kind": "rigid",
+    "folder": "cube",
+    "mass_kg": 0.1
   },
   "mug": {
     "kind": "rigid",
-    "folder": "ACE_Coffee_Mug_Kristen_16_oz_cup",
+    "folder": "scanned/ACE_Coffee_Mug_Kristen_16_oz_cup",
     "mass_kg": 0.35
   },
   "lego_figure": {
     "kind": "rigid",
-    "folder": "Android_Lego",
+    "folder": "scanned/Android_Lego",
     "mass_kg": 0.1
   },
   "pill_bottle": {
     "kind": "rigid",
-    "folder": "Beta_Glucan",
+    "folder": "scanned/Beta_Glucan",
     "mass_kg": 0.12
   },
   "ink_box": {
     "kind": "rigid",
-    "folder": "Canon_Pixma_Ink_Cartridge_8",
+    "folder": "scanned/Canon_Pixma_Ink_Cartridge_8",
     "mass_kg": 0.05
   },
   "dino_toy": {
     "kind": "rigid",
-    "folder": "Great_Dinos_Triceratops_Toy",
+    "folder": "scanned/Great_Dinos_Triceratops_Toy",
     "mass_kg": 0.08
   },
   "flat_bottle": {
     "kind": "rigid",
-    "folder": "JarroSil_Activated_Silicon",
+    "folder": "scanned/JarroSil_Activated_Silicon",
     "mass_kg": 0.15
   },
   "tall_bottle": {
     "kind": "rigid",
-    "folder": "Jarrow_Formulas_Glucosamine_Hci_Mega_1000_100_ct",
+    "folder": "scanned/Jarrow_Formulas_Glucosamine_Hci_Mega_1000_100_ct",
     "mass_kg": 0.2
   },
   "candy_box": {
     "kind": "rigid",
-    "folder": "Nestle_Nips_Hard_Candy_Peanut_Butter",
+    "folder": "scanned/Nestle_Nips_Hard_Candy_Peanut_Butter",
     "mass_kg": 0.12
   },
   "polybag_small": {

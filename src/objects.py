@@ -1,11 +1,12 @@
 """Object library: one catalog, assets/objects/catalog.json, for every object.
 
 Each entry has a "kind":
-  "cube"   the 50 mm cube already in models/table.xml (size_mm, mass_kg).
-  "rigid"  a pre-converted Google Scanned Object in assets/objects/scanned/<folder> (folder, mass_kg).
-           Source: github.com/kevinzakka/mujoco_scanned_objects (see assets/licenses/PROVENANCE.md).
-           Each folder has model.xml, a visual mesh (group 2, no collisions) and 32 V-HACD
-           collision hulls (group 3). The body has no joint and no mass set; we add both here.
+  "rigid"  a model.xml in assets/objects/<folder> (folder, mass_kg): one body named "model" with
+           collision geoms and no joint or mass set; we add both here. Two sources:
+           - the 50 mm test cube (folder "cube"), one box geom;
+           - pre-converted Google Scanned Objects (folders "scanned/..."), from
+             github.com/kevinzakka/mujoco_scanned_objects (see assets/licenses/PROVENANCE.md),
+             each with a visual mesh (group 2, no collisions) and 32 V-HACD collision hulls (group 3).
   "soft"   a MuJoCo flexcomp in assets/objects/soft/<key>, made by src/make_soft_objects.py, which
            also writes these entries (size_mm, mass_kg, stiffness, friction, dof, ...).
 Masses are rough estimates of the real products (not measured, not from the dataset).
@@ -18,14 +19,14 @@ import mujoco
 import numpy as np
 
 CATALOG_PATH = "assets/objects/catalog.json"   # keep in sync with src/make_soft_objects.py
-OBJ_DIR   = "assets/objects/scanned"
+OBJ_DIR   = "assets/objects"   # rigid "folder" paths are relative to this
 TABLE_TOP = 0.40     # m, top face of table_top in models/table.xml
 DROP_GAP  = 0.001    # m, start 1 mm above the table; settles during SETTLE_OBJECT
 OBJ_PREFIX = "obj_"
 OBJ_BODY  = OBJ_PREFIX + "model"   # body name after attach
 
 with open(CATALOG_PATH) as f:
-    CATALOG = json.load(f)   # key -> dict(kind, mass_kg, ...), in file order (cube, rigid, soft)
+    CATALOG = json.load(f)   # key -> dict(kind, mass_kg, ...), in file order (rigid, then soft)
 
 
 def _load_spec(key: str) -> mujoco.MjSpec:
@@ -55,7 +56,7 @@ def _load_spec(key: str) -> mujoco.MjSpec:
 
 
 def hull_box(key: str):
-    """Axis-aligned box (lo, hi corners, m) around a rigid object's collision hulls, in its own frame."""
+    """Axis-aligned box (lo, hi corners, m) around a rigid object's collision geoms, in its own frame."""
     model = _load_spec(key).compile()
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
@@ -63,8 +64,13 @@ def hull_box(key: str):
     for g in range(model.ngeom):
         if model.geom_contype[g] == 0:
             continue
-        mid = model.geom_dataid[g]
-        v = model.mesh_vert[model.mesh_vertadr[mid]: model.mesh_vertadr[mid] + model.mesh_vertnum[mid]]
+        if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
+            mid = model.geom_dataid[g]
+            v = model.mesh_vert[model.mesh_vertadr[mid]: model.mesh_vertadr[mid] + model.mesh_vertnum[mid]]
+        else:   # a primitive (e.g. the cube's box): the 8 corners of its bounding box, geom frame
+            centre, half = model.geom_aabb[g, :3], model.geom_aabb[g, 3:]
+            signs = np.array([[sx, sy, sz] for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)])
+            v = centre + signs * half
         pts.append(v @ data.geom_xmat[g].reshape(3, 3).T + data.geom_xpos[g])
     pts = np.vstack(pts)
     return pts.min(0), pts.max(0)
@@ -76,8 +82,8 @@ def object_info(key: str, long_axis_x: bool) -> dict:
 
     long_axis_x=False: rotate so the narrow side faces the fingers (they close along world x).
     long_axis_x=True:  rotate so the long side runs along x (the two cups are spaced along x).
-    Size: rigid objects from their collision hulls, the cube and soft objects from size_mm.
-    Extra fields: body (cube, rigid: the body to track), pos + quat (rigid), flex + pos + yaw (soft).
+    Size: rigid objects from their collision geoms, soft objects from size_mm.
+    Extra fields: body (the body to track) + pos + quat (rigid), flex + pos + yaw (soft).
     A soft object has no single body: its mesh is centred on x = y = 0 with its lowest point at
     z = 0, and trial_runner applies yaw by moving the flex nodes (the flexcomp is pasted unrotated).
     """
@@ -102,11 +108,9 @@ def object_info(key: str, long_axis_x: bool) -> dict:
         width_y=width_y,
         mass=entry["mass_kg"],
     )
-    if entry["kind"] == "cube":
-        info["body"] = "cube"          # body name in models/table.xml
-    elif entry["kind"] == "soft":
+    if entry["kind"] == "soft":
         info.update(flex=key, pos=[0.0, 0.0, TABLE_TOP + DROP_GAP], yaw=yaw)   # flexcomp name = key
-    elif entry["kind"] == "rigid":
+    else:
         c = (lo + hi) / 2
         c_rot = np.array([-c[1], c[0]]) if turn else c[:2]   # box centre after the yaw
         info.update(body=OBJ_BODY,
@@ -116,9 +120,8 @@ def object_info(key: str, long_axis_x: bool) -> dict:
 
 
 def add_object(scene: mujoco.MjSpec, key: str, long_axis_x: bool) -> dict:
-    """Replace the cube in `scene` with rigid object `key`. Returns object_info."""
+    """Put rigid object `key` on the table in `scene`. Returns object_info."""
     info = object_info(key, long_axis_x)
-    scene.delete(scene.body("cube"))
     frame = scene.worldbody.add_frame(pos=info["pos"], quat=info["quat"])
     scene.attach(_load_spec(key), prefix=OBJ_PREFIX, frame=frame)
     return info

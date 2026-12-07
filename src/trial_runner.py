@@ -18,7 +18,7 @@ LIFT_HEIGHT = 0.135            # m, commanded lift
 LIFT_FRAC   = 0.95             # clear by ≥ 95% of commanded lift
 SLIP_MAX    = 0.010            # m, Guide 11.3
 ROT_MAX     = np.radians(15)   # rad, Guide 11.3
-PLACE_TOL   = 0.010            # m, tolerance for final cube position
+PLACE_TOL   = 0.010            # m, tolerance for final object position
 TRANSPORT   = {"LIFT", "TRANSLATE", "HOLD_AT_TARGET", "LOWER"}
 
 def make_phases(grasp):
@@ -409,7 +409,7 @@ def make_camera() -> mujoco.MjvCamera:
     return cam
 
 
-def run_trial(tool_name: str, obj: str = "cube", show: bool = False,
+def run_trial(tool_name: str, obj: str, show: bool = False,
               record: str | None = None, verbose: bool = True, hold: bool = True, seed: int | None = None,
               suction_model: str = "adhesion") -> dict | None:
     """Run one pick-and-place trial. Returns a result row (dict), or None if the viewer was closed mid-trial.
@@ -451,9 +451,9 @@ def run_trial(tool_name: str, obj: str = "cube", show: bool = False,
     prev_name = None
     mujoco.mj_forward(model, data) #needed to evaluate the current position and remove the 0's initialization
     if is_soft:
-        cube = None                    # no single body: soft objects are tracked by their vertices
+        body = None                    # no single body: soft objects are tracked by their vertices
     else:
-        cube = data.body(info["body"])     # the object being picked (named cube from Lesson 1)
+        body = data.body(info["body"])     # the object being picked
     grasp_site = data.site("grasp")
     target_pos = data.site("target").xpos.copy()
 
@@ -514,13 +514,13 @@ def run_trial(tool_name: str, obj: str = "cube", show: bool = False,
             if name != prev_name:
                 if verbose:
                     print(f"{step_to_time(step, model.opt.timestep):.5f}s  enter {name}")
-                # reference pose: tool has held the cube for HOLD_CONTACT, cube still on the table
+                # reference pose: tool has held the object for HOLD_CONTACT, object still on the table
                 if name == "LIFT" and not is_soft:
-                    rel0 = (cube.xpos - grasp_site.xpos).copy()
-                    R0 = cube.xmat.reshape(3, 3).copy()
-                    z0 = cube.xpos[2]
+                    rel0 = (body.xpos - grasp_site.xpos).copy()
+                    R0 = body.xmat.reshape(3, 3).copy()
+                    z0 = body.xpos[2]
                 if name == "TRANSLATE" and not is_soft:
-                    lift = cube.xpos[2] - z0
+                    lift = body.xpos[2] - z0
                 # soft objects, ground truth (logged only): centroid rise and lowest vertex over LIFT
                 if name == "LIFT" and is_soft:
                     z0 = soft_verts(model, data, flex_id)[:, 2].mean()
@@ -551,11 +551,11 @@ def run_trial(tool_name: str, obj: str = "cube", show: bool = False,
             #simulation step is incremented here
             mujoco.mj_step(model, data)
 
-            # slip = change in the cube's offset from the tool; rotation relative to the reference pose
+            # slip = change in the object's offset from the tool; rotation relative to the reference pose
             if name in TRANSPORT and not is_soft:
-                slip = np.linalg.norm((cube.xpos - grasp_site.xpos) - rel0)
+                slip = np.linalg.norm((body.xpos - grasp_site.xpos) - rel0)
                 max_slip = max(max_slip, slip)
-                max_rot = max(max_rot, rotation_angle(R0, cube.xmat.reshape(3, 3)))
+                max_rot = max(max_rot, rotation_angle(R0, body.xmat.reshape(3, 3)))
 
             if is_soft:
                 load = wrist_load(model, data, tool_mass, tool_geoms, node_z_dofs)
@@ -611,7 +611,7 @@ def run_trial(tool_name: str, obj: str = "cube", show: bool = False,
                       f"\npayload end of LIFT={payload_lift:.3f} N, weight={weight:.3f} N, "
                       f"min in carry={payload_min:.3f} N, camera slip={cam_slip*1000:.1f} mm")
         elif not closed_early:
-            code, fails = classify(lift, max_slip, max_rot, cube.xpos, target_pos, z0, tool["drop_code"])
+            code, fails = classify(lift, max_slip, max_rot, body.xpos, target_pos, z0, tool["drop_code"])
             if verbose:
                 print("PASS" if code is None else f"FAIL: {code} \nAll fails: {', '.join(fails)}",
                       f"\nlift={lift*1000:.0f}mm slip={max_slip*1000:.1f}mm rot={np.degrees(max_rot):.1f}deg")
@@ -634,7 +634,7 @@ def run_trial(tool_name: str, obj: str = "cube", show: bool = False,
                     primary=code or "", all_fails=";".join(fails),
                     lift_mm=round(lift * 1000, 1), slip_mm=round(max_slip * 1000, 1),
                     rot_deg=round(float(np.degrees(max_rot)), 1),
-                    place_err_mm=round(float(np.linalg.norm(cube.xpos[:2] - target_pos[:2])) * 1000, 1),
+                    place_err_mm=round(float(np.linalg.norm(body.xpos[:2] - target_pos[:2])) * 1000, 1),
                     height_mm=round(info["height"] * 1000), width_x_mm=round(info["width_x"] * 1000),
                     mass_kg=info["mass"])
     if cups is not None:   # extra columns only in vacuum mode, so adhesion rows stay as before
@@ -680,7 +680,7 @@ def soft_row(tool_name, info, code, fails, soft) -> dict:
 
 
 if __name__ == "__main__":
-    # python src/trial_runner.py finger|suction [object_key]   (no object = the cube)
+    # python src/trial_runner.py finger|suction [object_key]   (object_key defaults to "cube")
     tool_name = sys.argv[1] if len(sys.argv) > 1 else "finger"
     obj = sys.argv[2] if len(sys.argv) > 2 else "cube"
     run_trial(tool_name, obj, show=True)

@@ -589,6 +589,8 @@ def run_trial(tool_name: str, obj: str = "cube", show: bool = False,
 
             if show:
                 viewer.sync()
+                if cups is not None:
+                    data.xfrc_applied += cups.xfrc_own   # sync() zeroes xfrc_applied; put the cup forces back
                 remaining = model.opt.timestep - (time.time() - step_start)
                 if remaining > 0:
                     time.sleep(remaining)

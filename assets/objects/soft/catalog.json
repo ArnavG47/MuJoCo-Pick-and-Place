@@ -1,0 +1,257 @@
+{
+  "polybag_small": {
+    "category": "package",
+    "description": "T-shirt in a polybag, 220 x 160 x 40 mm",
+    "mass_kg": 0.2,
+    "young_pa": 20000.0,
+    "poisson": 0.25,
+    "damping_s": 0.002,
+    "friction": 0.4,
+    "dof": "quadratic",
+    "size_mm": [
+      220.8,
+      160.7,
+      43.2
+    ],
+    "vertices": 10102,
+    "vertices_coarse": 2562
+  },
+  "polybag_medium": {
+    "category": "package",
+    "description": "Hoodie in a polybag, 330 x 250 x 60 mm",
+    "mass_kg": 0.6,
+    "young_pa": 20000.0,
+    "poisson": 0.25,
+    "damping_s": 0.002,
+    "friction": 0.4,
+    "dof": "quadratic",
+    "size_mm": [
+      331.2,
+      250.4,
+      63.6
+    ],
+    "vertices": 13562,
+    "vertices_coarse": 3392
+  },
+  "polybag_large": {
+    "category": "package",
+    "description": "Jacket in a polybag, 450 x 350 x 90 mm",
+    "mass_kg": 1.1,
+    "young_pa": 15000.0,
+    "poisson": 0.25,
+    "damping_s": 0.002,
+    "friction": 0.4,
+    "dof": "quadratic",
+    "size_mm": [
+      450.2,
+      350.0,
+      90.9
+    ],
+    "vertices": 17696,
+    "vertices_coarse": 4594
+  },
+  "polybag_lumpy": {
+    "category": "package",
+    "description": "Mixed small items in a polybag, 300 x 210 x 70 mm, uneven top",
+    "mass_kg": 0.5,
+    "young_pa": 40000.0,
+    "poisson": 0.25,
+    "damping_s": 0.002,
+    "friction": 0.4,
+    "dof": "quadratic",
+    "size_mm": [
+      301.5,
+      211.7,
+      67.2
+    ],
+    "vertices": 10550,
+    "vertices_coarse": 2690
+  },
+  "bubble_mailer": {
+    "category": "package",
+    "description": "Padded envelope with a paperback inside, 240 x 330 x 24 mm",
+    "mass_kg": 0.35,
+    "young_pa": 200000.0,
+    "poisson": 0.3,
+    "damping_s": 0.002,
+    "friction": 0.5,
+    "dof": "quadratic",
+    "size_mm": [
+      240.3,
+      322.3,
+      27.8
+    ],
+    "vertices": 13680,
+    "vertices_coarse": 3530
+  },
+  "poly_tube": {
+    "category": "package",
+    "description": "Rolled garment in a twisted polybag, 300 mm long, 90 mm diameter",
+    "mass_kg": 0.3,
+    "young_pa": 25000.0,
+    "poisson": 0.25,
+    "damping_s": 0.002,
+    "friction": 0.4,
+    "dof": "quadratic",
+    "size_mm": [
+      303.7,
+      92.6,
+      92.0
+    ],
+    "vertices": 9970,
+    "vertices_coarse": 2522
+  },
+  "rice_bag": {
+    "category": "package",
+    "description": "1 kg bag of rice, 220 x 140 x 65 mm, crinkled film",
+    "mass_kg": 1.0,
+    "young_pa": 8000.0,
+    "poisson": 0.2,
+    "damping_s": 0.004,
+    "friction": 0.5,
+    "dof": "quadratic",
+    "size_mm": [
+      220.1,
+      140.1,
+      69.3
+    ],
+    "vertices": 11052,
+    "vertices_coarse": 2850
+  },
+  "water_bottle_500ml": {
+    "category": "bottle",
+    "description": "500 ml PET water bottle, 65 mm x 205 mm, ribbed grip",
+    "mass_kg": 0.52,
+    "young_pa": 100000.0,
+    "poisson": 0.4,
+    "damping_s": 0.002,
+    "friction": 0.3,
+    "dof": "trilinear",
+    "size_mm": [
+      65.0,
+      65.0,
+      205.0
+    ],
+    "vertices": 10034,
+    "vertices_coarse": 2532
+  },
+  "water_bottle_1l": {
+    "category": "bottle",
+    "description": "1 L PET water bottle, 80 mm x 270 mm, ribbed grip",
+    "mass_kg": 1.03,
+    "young_pa": 100000.0,
+    "poisson": 0.4,
+    "damping_s": 0.002,
+    "friction": 0.3,
+    "dof": "trilinear",
+    "size_mm": [
+      79.9,
+      79.9,
+      270.0
+    ],
+    "vertices": 14752,
+    "vertices_coarse": 3876
+  },
+  "squeeze_bottle": {
+    "category": "bottle",
+    "description": "Shampoo bottle, oval 65 x 42 mm, 190 mm tall",
+    "mass_kg": 0.4,
+    "young_pa": 50000.0,
+    "poisson": 0.4,
+    "damping_s": 0.002,
+    "friction": 0.35,
+    "dof": "trilinear",
+    "size_mm": [
+      65.0,
+      42.2,
+      190.0
+    ],
+    "vertices": 9330,
+    "vertices_coarse": 2356
+  },
+  "foam_ball": {
+    "category": "ball",
+    "description": "Foam stress ball, 70 mm",
+    "mass_kg": 0.025,
+    "young_pa": 15000.0,
+    "poisson": 0.15,
+    "damping_s": 0.002,
+    "friction": 0.8,
+    "dof": "trilinear",
+    "size_mm": [
+      70.0,
+      70.0,
+      70.0
+    ],
+    "vertices": 2402,
+    "vertices_coarse": 602
+  },
+  "rubber_ball": {
+    "category": "ball",
+    "description": "Rubber play ball, 65 mm",
+    "mass_kg": 0.065,
+    "young_pa": 500000.0,
+    "poisson": 0.45,
+    "damping_s": 0.002,
+    "friction": 0.9,
+    "dof": "trilinear",
+    "size_mm": [
+      63.1,
+      63.1,
+      63.1
+    ],
+    "vertices": 1946,
+    "vertices_coarse": 488
+  },
+  "soft_play_ball": {
+    "category": "ball",
+    "description": "Large soft play ball, 180 mm, panel seams",
+    "mass_kg": 0.12,
+    "young_pa": 8000.0,
+    "poisson": 0.2,
+    "damping_s": 0.003,
+    "friction": 0.7,
+    "dof": "trilinear",
+    "size_mm": [
+      178.0,
+      178.0,
+      178.0
+    ],
+    "vertices": 5048,
+    "vertices_coarse": 1352
+  },
+  "slipper": {
+    "category": "other",
+    "description": "Closed-toe foam slipper, 270 mm, quilted upper",
+    "mass_kg": 0.15,
+    "young_pa": 50000.0,
+    "poisson": 0.25,
+    "damping_s": 0.002,
+    "friction": 0.6,
+    "dof": "quadratic",
+    "size_mm": [
+      270.0,
+      91.2,
+      62.4
+    ],
+    "vertices": 16602,
+    "vertices_coarse": 4218
+  },
+  "sponge": {
+    "category": "other",
+    "description": "Kitchen sponge, 110 x 75 x 35 mm",
+    "mass_kg": 0.015,
+    "young_pa": 12000.0,
+    "poisson": 0.15,
+    "damping_s": 0.002,
+    "friction": 0.8,
+    "dof": "trilinear",
+    "size_mm": [
+      110.0,
+      75.0,
+      35.0
+    ],
+    "vertices": 4530,
+    "vertices_coarse": 1162
+  }
+}

@@ -4,6 +4,7 @@ Source: github.com/kevinzakka/mujoco_scanned_objects (see assets/licenses/PROVEN
 Each object folder has model.xml, a visual mesh (group 2, no collisions) and 32 V-HACD
 collision hulls (group 3). The body has no joint and no mass set; we add both here.
 """
+import json
 import os
 from functools import lru_cache
 
@@ -113,3 +114,41 @@ def cube_info() -> dict:
     """Same fields for the 50 mm cube already in models/table.xml."""
     return dict(key="cube", body="cube", height=0.05, top_z=TABLE_TOP + 0.05,
                 width_x=0.05, width_y=0.05, mass=0.1)
+
+
+# --- Soft objects (MuJoCo flexcomp), made by src/make_soft_objects.py ---
+SOFT_DIR = "assets/objects/soft"
+with open(os.path.join(SOFT_DIR, "catalog.json")) as f:
+    SOFT_OBJECTS = json.load(f)   # key -> dict(mass_kg, size_mm [x, y, z], friction, dof, ...)
+
+
+def soft_object_info(key: str, long_axis_x: bool) -> dict:
+    """Same fields as object_info, for a soft object in catalog.json (m, kg).
+
+    A soft object has no single body or freejoint. The mesh is already centred on x = y = 0 with
+    its lowest point at z = 0, so the flexcomp goes at (0, 0, TABLE_TOP + DROP_GAP).
+    yaw (rad) is the turn about z that puts the wanted side along x (same rule as object_info).
+    trial_runner applies it by moving the flex nodes, because the flexcomp element is pasted
+    into the scene unrotated.
+    """
+    entry = SOFT_OBJECTS[key]
+    size_x, size_y, size_z = [v / 1000 for v in entry["size_mm"]]   # mm -> m
+
+    turn = (size_x > size_y) != long_axis_x
+    yaw = np.pi / 2 if turn else 0.0
+    if turn:
+        width_x, width_y = size_y, size_x
+    else:
+        width_x, width_y = size_x, size_y
+
+    return dict(
+        key=key,
+        flex=key,                     # flexcomp name = catalog key
+        pos=[0.0, 0.0, TABLE_TOP + DROP_GAP],
+        yaw=yaw,
+        height=size_z,
+        top_z=TABLE_TOP + size_z,     # world z of the highest point once resting
+        width_x=width_x,              # along the finger closing / cup spacing axis
+        width_y=width_y,
+        mass=entry["mass_kg"],
+    )

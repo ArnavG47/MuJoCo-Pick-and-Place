@@ -1,0 +1,9 @@
+<mujoco model="foam_ball_coarse">
+  <worldbody>
+    <flexcomp name="foam_ball" type="mesh" file="mesh_coarse.obj" dim="3" dof="trilinear" origin="0 0 0.035"
+              pos="0 0 0" mass="0.025" radius="0.001" rgba="0.95 0.45 0.20 1">
+      <elasticity young="15000" poisson="0.15" damping="0.002"/>
+      <contact selfcollide="none" friction="0.8"/>
+    </flexcomp>
+  </worldbody>
+</mujoco>

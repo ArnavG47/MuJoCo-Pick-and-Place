@@ -1,0 +1,9 @@
+<mujoco model="rice_bag">
+  <worldbody>
+    <flexcomp name="rice_bag" type="mesh" file="mesh.obj" dim="3" dof="quadratic" origin="4.71542e-05 -1.29089e-05 0.0173638"
+              pos="0 0 0" mass="1.0" radius="0.001" rgba="0.95 0.93 0.85 1">
+      <elasticity young="8000" poisson="0.2" damping="0.004"/>
+      <contact selfcollide="none" friction="0.5"/>
+    </flexcomp>
+  </worldbody>
+</mujoco>

@@ -45,3 +45,9 @@ Edits are made in working copies under `assets/grippers/work/`.
   - visual mesh density 0; collision-hull density scaled so the body mass equals a nominal mass
   - nominal masses (0.05-0.35 kg) are rough estimates of the real products, not measured
   - yaw 0 or 90 deg and an xy shift so the bounding-box centre sits at world x = y = 0
+
+## Soft objects (generated, no external source)
+- Made by `src/make_soft_objects.py` (procedural shapes + wrinkle/crease/rib/tread detail); no third-party meshes, no license terms.
+- Output in `assets/objects/soft/`: 15 objects (7 packages, 3 bottles, 3 balls, slipper, sponge), each with a fine and a `_coarse` mesh.
+- Mass, stiffness (Young's modulus), Poisson ratio, damping and friction are rough estimates of plausible real items, not measured. Values: `assets/objects/soft/catalog.json`.
+- Wrinkles are fixed geometry (built into the mesh); the film does not wrinkle or unwrinkle during a trial.

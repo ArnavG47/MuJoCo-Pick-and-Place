@@ -1,0 +1,28 @@
+<mujoco model="soft_play_ball (viewer)">
+  <!-- integrator="discrete": MuJoCo 3.16 refuses flex elasticity under implicit/implicitfast,
+       and Euler blows up for small, stiff or light soft objects. -->
+  <option timestep="0.001" integrator="discrete"/>
+  <visual>
+    <global azimuth="135" elevation="-30" offwidth="1920" offheight="1080"/>
+    <headlight ambient="0.25 0.25 0.25" diffuse="0.3 0.3 0.3" specular="0.05 0.05 0.05"/>
+    <quality shadowsize="8192"/>
+    <rgba bv="0 0 0 0" bvactive="0 0 0 0"/>
+  </visual>
+  <statistic center="0 0 0.0889935" extent="0.3"/>
+  <asset>
+    <texture name="grid" type="2d" builtin="checker" rgb1=".25 .26 .28" rgb2=".32 .33 .35" width="300" height="300"/>
+    <material name="grid" texture="grid" texrepeat="10 10" reflectance="0.05"/>
+    <texture type="skybox" builtin="gradient" rgb1="0.45 0.55 0.65" rgb2="0.1 0.1 0.12" width="512" height="512"/>
+    
+  </asset>
+  <worldbody>
+    <light pos="0.5 -0.8 2" dir="-0.25 0.4 -1" directional="true" diffuse="0.55 0.55 0.55" specular="0.15 0.15 0.15"/>
+    <light pos="-1 1 2" dir="1 -1 -2" diffuse="0.2 0.2 0.2" specular="0 0 0" castshadow="false"/>
+    <geom name="floor" type="plane" size="1 1 0.01" material="grid"/>
+    <flexcomp name="soft_play_ball" type="mesh" file="mesh.obj" dim="3" dof="trilinear" origin="0 0 0.0889935"
+              pos="0 0 0.03" mass="0.12" radius="0.001" rgba="0.30 0.65 0.95 1">
+      <elasticity young="8000" poisson="0.2" damping="0.003"/>
+      <contact selfcollide="none" friction="0.7"/>
+    </flexcomp>
+  </worldbody>
+</mujoco>

@@ -1,0 +1,9 @@
+<mujoco model="water_bottle_500ml_coarse">
+  <worldbody>
+    <flexcomp name="water_bottle_500ml" type="mesh" file="mesh_coarse.obj" dim="3" dof="trilinear" origin="0 0 0.09225"
+              pos="0 0 0" mass="0.52" radius="0.001" rgba="0.55 0.75 0.95 0.75">
+      <elasticity young="100000" poisson="0.4" damping="0.002"/>
+      <contact selfcollide="none" friction="0.3"/>
+    </flexcomp>
+  </worldbody>
+</mujoco>

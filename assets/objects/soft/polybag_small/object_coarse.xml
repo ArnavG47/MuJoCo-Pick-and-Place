@@ -1,0 +1,9 @@
+<mujoco model="polybag_small_coarse">
+  <worldbody>
+    <flexcomp name="polybag_small" type="mesh" file="mesh_coarse.obj" dim="3" dof="quadratic" origin="0.000335526 4.32976e-05 0.0107693"
+              pos="0 0 0" mass="0.2" radius="0.001" rgba="0.86 0.88 0.92 1">
+      <elasticity young="20000" poisson="0.25" damping="0.002"/>
+      <contact selfcollide="none" friction="0.4"/>
+    </flexcomp>
+  </worldbody>
+</mujoco>

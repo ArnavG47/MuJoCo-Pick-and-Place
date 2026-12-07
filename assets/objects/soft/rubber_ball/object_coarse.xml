@@ -1,0 +1,9 @@
+<mujoco model="rubber_ball_coarse">
+  <worldbody>
+    <flexcomp name="rubber_ball" type="mesh" file="mesh_coarse.obj" dim="3" dof="trilinear" origin="0 0 0.0315291"
+              pos="0 0 0" mass="0.065" radius="0.001" rgba="0.85 0.15 0.15 1">
+      <elasticity young="500000" poisson="0.45" damping="0.002"/>
+      <contact selfcollide="none" friction="0.9"/>
+    </flexcomp>
+  </worldbody>
+</mujoco>

@@ -1,0 +1,9 @@
+<mujoco model="sponge">
+  <worldbody>
+    <flexcomp name="sponge" type="mesh" file="mesh.obj" dim="3" dof="trilinear" origin="-4.40504e-09 -1.73168e-11 0.0175"
+              pos="0 0 0" mass="0.015" radius="0.001" rgba="0.98 0.85 0.25 1">
+      <elasticity young="12000" poisson="0.15" damping="0.002"/>
+      <contact selfcollide="none" friction="0.8"/>
+    </flexcomp>
+  </worldbody>
+</mujoco>

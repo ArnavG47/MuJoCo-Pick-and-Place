@@ -1,0 +1,52 @@
+<mujoco model="soft object suite">
+  <!-- integrator="discrete": MuJoCo 3.16 refuses flex elasticity under implicit/implicitfast,
+       and Euler blows up for small, stiff or light soft objects. -->
+  <option timestep="0.001" integrator="discrete"/>
+  <visual>
+    <global azimuth="90" elevation="-30" offwidth="1920" offheight="1080"/>
+    <headlight ambient="0.25 0.25 0.25" diffuse="0.3 0.3 0.3" specular="0.05 0.05 0.05"/>
+    <quality shadowsize="8192"/>
+    <rgba bv="0 0 0 0" bvactive="0 0 0 0"/>
+  </visual>
+  <statistic center="0 0 0.05" extent="2.2"/>
+  <asset>
+    <texture name="grid" type="2d" builtin="checker" rgb1=".25 .26 .28" rgb2=".32 .33 .35" width="300" height="300"/>
+    <material name="grid" texture="grid" texrepeat="40 40" reflectance="0.05"/>
+    <texture type="skybox" builtin="gradient" rgb1="0.45 0.55 0.65" rgb2="0.1 0.1 0.12" width="512" height="512"/>
+    <mesh name="polybag_small" file="polybag_small/mesh.obj"/>
+    <mesh name="polybag_medium" file="polybag_medium/mesh.obj"/>
+    <mesh name="polybag_large" file="polybag_large/mesh.obj"/>
+    <mesh name="polybag_lumpy" file="polybag_lumpy/mesh.obj"/>
+    <mesh name="bubble_mailer" file="bubble_mailer/mesh.obj"/>
+    <mesh name="poly_tube" file="poly_tube/mesh.obj"/>
+    <mesh name="rice_bag" file="rice_bag/mesh.obj"/>
+    <mesh name="water_bottle_500ml" file="water_bottle_500ml/mesh.obj"/>
+    <mesh name="water_bottle_1l" file="water_bottle_1l/mesh.obj"/>
+    <mesh name="squeeze_bottle" file="squeeze_bottle/mesh.obj"/>
+    <mesh name="foam_ball" file="foam_ball/mesh.obj"/>
+    <mesh name="rubber_ball" file="rubber_ball/mesh.obj"/>
+    <mesh name="soft_play_ball" file="soft_play_ball/mesh.obj"/>
+    <mesh name="slipper" file="slipper/mesh.obj"/>
+    <mesh name="sponge" file="sponge/mesh.obj"/>
+  </asset>
+  <worldbody>
+    <light pos="0.5 -0.8 2" dir="-0.25 0.4 -1" directional="true" diffuse="0.55 0.55 0.55" specular="0.15 0.15 0.15"/>
+    <light pos="-1 1 2" dir="1 -1 -2" diffuse="0.2 0.2 0.2" specular="0 0 0" castshadow="false"/>
+    <geom name="floor" type="plane" size="3 3 0.01" material="grid"/>
+    <geom name="polybag_small" type="mesh" mesh="polybag_small" pos="-1.2 0.6 0" rgba="0.86 0.88 0.92 1" contype="0" conaffinity="0"/>
+    <geom name="polybag_medium" type="mesh" mesh="polybag_medium" pos="-0.6 0.6 0" rgba="0.80 0.84 0.90 1" contype="0" conaffinity="0"/>
+    <geom name="polybag_large" type="mesh" mesh="polybag_large" pos="0 0.6 0" rgba="0.75 0.80 0.88 1" contype="0" conaffinity="0"/>
+    <geom name="polybag_lumpy" type="mesh" mesh="polybag_lumpy" pos="0.6 0.6 0" rgba="0.70 0.75 0.70 1" contype="0" conaffinity="0"/>
+    <geom name="bubble_mailer" type="mesh" mesh="bubble_mailer" pos="1.2 0.6 0" rgba="0.93 0.82 0.45 1" contype="0" conaffinity="0"/>
+    <geom name="poly_tube" type="mesh" mesh="poly_tube" pos="-1.2 0 0" rgba="0.85 0.75 0.80 1" contype="0" conaffinity="0"/>
+    <geom name="rice_bag" type="mesh" mesh="rice_bag" pos="-0.6 0 0" rgba="0.95 0.93 0.85 1" contype="0" conaffinity="0"/>
+    <geom name="water_bottle_500ml" type="mesh" mesh="water_bottle_500ml" pos="0 0 0" rgba="0.55 0.75 0.95 0.75" contype="0" conaffinity="0"/>
+    <geom name="water_bottle_1l" type="mesh" mesh="water_bottle_1l" pos="0.6 0 0" rgba="0.50 0.70 0.95 0.75" contype="0" conaffinity="0"/>
+    <geom name="squeeze_bottle" type="mesh" mesh="squeeze_bottle" pos="1.2 0 0" rgba="0.95 0.60 0.70 1" contype="0" conaffinity="0"/>
+    <geom name="foam_ball" type="mesh" mesh="foam_ball" pos="-1.2 -0.6 0" rgba="0.95 0.45 0.20 1" contype="0" conaffinity="0"/>
+    <geom name="rubber_ball" type="mesh" mesh="rubber_ball" pos="-0.6 -0.6 0" rgba="0.85 0.15 0.15 1" contype="0" conaffinity="0"/>
+    <geom name="soft_play_ball" type="mesh" mesh="soft_play_ball" pos="0 -0.6 0" rgba="0.30 0.65 0.95 1" contype="0" conaffinity="0"/>
+    <geom name="slipper" type="mesh" mesh="slipper" pos="0.6 -0.6 0" rgba="0.55 0.45 0.65 1" contype="0" conaffinity="0"/>
+    <geom name="sponge" type="mesh" mesh="sponge" pos="1.2 -0.6 0" rgba="0.98 0.85 0.25 1" contype="0" conaffinity="0"/>
+  </worldbody>
+</mujoco>

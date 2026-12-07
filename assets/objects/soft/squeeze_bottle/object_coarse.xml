@@ -1,0 +1,9 @@
+<mujoco model="squeeze_bottle_coarse">
+  <worldbody>
+    <flexcomp name="squeeze_bottle" type="mesh" file="mesh_coarse.obj" dim="3" dof="trilinear" origin="0 0 0.0855"
+              pos="0 0 0" mass="0.4" radius="0.001" rgba="0.95 0.60 0.70 1">
+      <elasticity young="50000" poisson="0.4" damping="0.002"/>
+      <contact selfcollide="none" friction="0.35"/>
+    </flexcomp>
+  </worldbody>
+</mujoco>

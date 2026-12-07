@@ -1,0 +1,9 @@
+<mujoco model="sponge_coarse">
+  <worldbody>
+    <flexcomp name="sponge" type="mesh" file="mesh_coarse.obj" dim="3" dof="trilinear" origin="4.83698e-06 -8.41842e-06 0.017467"
+              pos="0 0 0" mass="0.015" radius="0.001" rgba="0.98 0.85 0.25 1">
+      <elasticity young="12000" poisson="0.15" damping="0.002"/>
+      <contact selfcollide="none" friction="0.8"/>
+    </flexcomp>
+  </worldbody>
+</mujoco>

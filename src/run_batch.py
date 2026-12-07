@@ -5,9 +5,13 @@ python src/run_batch.py --record        # also save a GIF per trial in results/v
 python src/run_batch.py --show          # watch each trial in the viewer (real time, ~9 s per trial)
 python src/run_batch.py --objects cube ink_box --tools suction
 python src/run_batch.py --n 20 --seed 0 --out results/robust.csv   # 20 random reps each
+python src/run_batch.py --objects sponge rice_bag --n 3 --seed 0 --record --out results/soft.csv   # soft objects
 
 Rep number r uses seed + r for BOTH tools, so both tools get the same random changes.
 Without --seed there is no randomisation (the smoke test).
+
+Soft objects (keys in assets/objects/soft/catalog.json) always use the vacuum suction model, and
+with --record get one GIF per object and tool (rep 0 only): results/videos/soft_<tool>_<object>.gif.
 
 With --show, each trial opens its own window and closes it when done. Closing a window
 yourself mid-trial stops the batch; the trials finished so far are still saved.
@@ -18,8 +22,8 @@ import time
 
 import pandas as pd
 
-from objects import OBJECTS
-from trial_runner import TOOLS, run_trial
+from objects import OBJECTS, SOFT_OBJECTS
+from trial_runner import TOOLS, SUCTION_MODELS, run_trial
 
 OUT_CSV   = "results/smoke.csv"
 VIDEO_DIR = "results/videos"
@@ -27,13 +31,15 @@ VIDEO_DIR = "results/videos"
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--objects", nargs="+", default=["cube", *OBJECTS], help="object keys ('cube' = the Lesson 1 cube)")
+    ap.add_argument("--objects", nargs="+", default=["cube", *OBJECTS], help="object keys ('cube' = the Lesson 1 cube; soft keys from catalog.json also work)")
     ap.add_argument("--tools", nargs="+", default=list(TOOLS))
     ap.add_argument("--record", action="store_true", help="save a GIF per trial")
     ap.add_argument("--show", action="store_true", help="watch each trial in the viewer (real time)")
     ap.add_argument("--n", type=int, default=1, help="number of reps for each object and tool")
     ap.add_argument("--seed", type=int, default=None, help="first seed; leave out for no randomisation")
     ap.add_argument("--out", default=OUT_CSV)
+    ap.add_argument("--suction-model", choices=SUCTION_MODELS, default="adhesion",
+                    help="suction physics: adhesion actuators (original) or the vacuum model in src/suction.py")
     args = ap.parse_args()
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
@@ -56,14 +62,18 @@ def main():
 
         video = None
         if args.record:
-            if seed is not None:                 # randomised: one GIF per trial, named by its real seed
+            if obj in SOFT_OBJECTS:              # soft: one GIF per object and tool, rep 0 only
+                if rep == 0:
+                    video = os.path.join(VIDEO_DIR, f"soft_{tool}_{obj}.gif")
+            elif seed is not None:                 # randomised: one GIF per trial, named by its real seed
                 video = os.path.join(VIDEO_DIR, f"{tool}_{obj}_seed{seed}.gif")
             elif rep == 0:                       # smoke test: one GIF per object and tool
                 video = os.path.join(VIDEO_DIR, f"{tool}_{obj}.gif")
 
         t0 = time.time()
         row = run_trial(tool, None if obj == "cube" else obj, show=args.show, hold=False,
-                        record=video, verbose=False, seed=seed)
+                        record=video, verbose=False, seed=seed,
+                        suction_model=args.suction_model)
         if row is None:   # viewer window closed mid-trial
             print(f"{obj:12s} {tool:8s} viewer closed - stopping batch")
             break

@@ -197,11 +197,14 @@ def perturb_soft(model: mujoco.MjModel, data: mujoco.MjData, flex_id: int,
 CARRY = ("TRANSLATE", "HOLD_AT_TARGET")   # object hangs free here; payload min/max and sticker slip are measured over these
 FT_TAU = 0.05            # s, low-pass time constant on the wrist force (a real F/T sensor filters its output too)
 SOFT_LIFT_FRAC = 0.95    # LIFT: payload at the end of LIFT must be >= 95% of the randomised weight (user rule)
-SOFT_DROP_FRAC = 0.5     # DROP: filtered payload must stay >= 50% of the weight through CARRY (TODO calibrate)
-VAC_MIN_KPA = 20.0       # kPa, DROP (suction): every cup keeps at least this vacuum through transport (TODO calibrate)
+SOFT_DROP_FRAC = 0.7     # DROP: filtered payload must stay >= 70% of the weight in CARRY (good holds 0.97-0.98, drops <= 0.39; seeds 100-102)
+VAC_MIN_KPA = 20.0       # kPa, DROP (suction): every cup keeps >= 20 kPa through transport (sealed cups sit at 60, lost seals fall to 0)
 FINGER_CLOSED_GAP = 0.003  # m, DROP (fingers): pad gap below 3 mm = fingers closed on nothing (fully closed reads 0.2 mm)
-CRUSH_FRAC = 0.5         # CRUSHED (fingers): pad gap at grasp < 50% of the object's catalog width (TODO calibrate)
-SOFT_SLIP_MAX = 0.010    # m, SLIP: sticker moved more than 10 mm relative to the tool (TODO calibrate)
+CRUSH_FRAC = 0.45        # CRUSHED (fingers): pad gap at grasp < 45% of catalog width (good grasps 0.51-0.87, sponge pinch 0.38)
+FINGER_OPEN_GAP = 0.084  # m, pad gap with the fingers fully open; wider objects cannot be squeezed across, only pinched
+PAYLOAD_SKIP = 0.2       # s, payload min/max start this long after TRANSLATE begins: the stop at the end of LIFT
+                         #    makes the held object's own inertia dip the reading (sponge: to 64-72% of weight)
+SOFT_SLIP_MAX = 0.010    # m, SLIP: camera sees the sticker move > 10 mm vs the tool (good holds 3.3-6.9 mm incl. noise, slips >= 22)
 CAM_HZ = 30              # Hz, camera frame rate
 CAM_NOISE = 0.001        # m, std dev of the camera's 3D sticker position, per axis
 CAM_POS = np.array([-0.25, -0.45, 0.75])   # m, fixed world camera, on the -x, -y side so it faces the stickers
@@ -226,34 +229,53 @@ def tool_body_ids(model: mujoco.MjModel) -> set:
     return ids
 
 
-def wrist_load(model: mujoco.MjModel, data: mujoco.MjData, tool_mass: float, tool_geoms: set) -> float:
+def wrist_load(model: mujoco.MjModel, data: mujoco.MjData, tool_mass: float, tool_geoms: set,
+               node_z_dofs: NDArray) -> float:
     """Downward force (N) the tool hangs on the wrist with, minus the tool's own weight and inertia.
 
     1. wrist_force sensor, turned into world axes. Its z is +m g for a tool hanging at rest.
     2. minus tool_mass (kg) times the accelerometer (m/s^2, reads +g at rest): takes out the tool's own
        weight and the push needed to accelerate it. A robot does the same with its payload settings.
-    3. MuJoCo 3.16's force sensor leaves out contacts with a flex, so the forces the soft object
-       pushes on the tool's geoms are added here by hand (mj_contactForce). A real sensor feels them.
+    3. MuJoCo 3.16's force sensor leaves out contacts with a flex, so the tool-flex contact forces
+       are added here by hand. A real sensor feels them.
+       They are read on the OBJECT side: (contact Jacobian)^T x (contact force) on the soft object's
+       node z dofs (each node has its own world-z slide joint, so this sum is the world z force on
+       the object). Reading them on the tool side (mj_contactForce) is wrong for dof="quadratic"
+       objects: there MuJoCo gives the object about 11% more force than the tool from the same
+       contacts (polybag_small on suction: 52.4 N vs 47.0 N), so the tool side read 5 N too heavy.
+       The object hangs according to the object-side force, so that is the reaction a real
+       sensor would feel (Newton 3). For dof="trilinear" (sponge) both sides agree.
+    node_z_dofs: dof index of each node's z slide joint.
     """
     R = data.site("ft").xmat.reshape(3, 3)                  # site frame -> world
     force = R @ data.sensor("wrist_force").data            # N, world
     accel = R @ data.sensor("wrist_accel").data            # m/s^2, world
     load = force[2] - tool_mass * accel[2]                 # N, down = positive
 
-    f6 = np.zeros(6)                                       # contact force in the contact frame (normal first)
+    # constraint rows (data.efc_*) that belong to tool-flex contacts
+    rows = []
     for i in range(data.ncon):
         con = data.contact[i]
         if con.flex[0] < 0 and con.flex[1] < 0:
             continue                                       # not a flex contact: the sensor already sees it
-        if con.geom[0] in tool_geoms:
-            sign = -1.0                                    # tool is side 0: it gets minus the contact force
-        elif con.geom[1] in tool_geoms:
-            sign = 1.0                                     # tool is side 1: it gets plus the contact force
-        else:
+        if con.geom[0] not in tool_geoms and con.geom[1] not in tool_geoms:
             continue                                       # flex on the table, not on the tool
-        mujoco.mj_contactForce(model, data, i, f6)
-        push = sign * (con.frame.reshape(3, 3).T @ f6[:3]) # N, world, force on the tool
-        load = load - push[2]                              # an upward push lightens the load
+        if con.efc_address < 0:
+            continue                                       # contact makes no constraint rows (excluded)
+        if model.opt.cone == mujoco.mjtCone.mjCONE_ELLIPTIC:
+            n_rows = con.dim                               # elliptic cone: one row per contact direction
+        else:
+            n_rows = max(1, 2 * (con.dim - 1))             # pyramidal cone: two rows per friction direction
+        rows.extend(range(con.efc_address, con.efc_address + n_rows))
+    if not rows:
+        return load
+
+    f = np.zeros(data.nefc)                                # constraint forces, only the tool-flex rows kept
+    f[rows] = data.efc_force[rows]
+    qfrc = np.zeros(model.nv)                              # generalized force these contacts put on every dof
+    mujoco.mj_mulJacTVec(model, data, qfrc, f)             # qfrc = J^T f
+    push_on_object = qfrc[node_z_dofs].sum()               # N, world z force the tool pushes on the object
+    load = load + push_on_object                           # the object pushes the tool the other way (Newton 3)
     return load
 
 
@@ -307,15 +329,16 @@ def classify_soft(tool_name, weight, payload_lift, payload_min, min_vac_kpa, min
     """Pass/fail for a soft object. Returns (first failure code or None, list of all codes).
     Every check except placement uses a sensor reading. Units: N, kPa, m.
     weight:       N, randomised object weight (mass x g)
-    payload_lift: N, wrist payload at the end of LIFT;  payload_min: N, lowest filtered payload in CARRY
+    payload_lift: N, wrist payload at the end of LIFT
+    payload_min:  N, lowest filtered payload in CARRY, from PAYLOAD_SKIP after TRANSLATE starts
     min_vac_kpa:  kPa, lowest cup vacuum in transport (suction only)
     min_gap:      m, smallest pad gap in CARRY;  grip_gap: m, pad gap at the start of LIFT (fingers only)
     width:        m, the object's catalog width across the fingers
-    cam_slip:     m, largest sticker movement seen by the camera in CARRY
+    cam_slip:     m, largest sticker movement seen by the camera in CARRY (NaN = never seen)
     place_err:    m, xy distance from the flex vertex centroid to the target after RETRACT
     place_dz:     m, centroid height change from pick to place (not left hanging on the tool)"""
     fails = []
-    if tool_name == "finger" and grip_gap < CRUSH_FRAC * width:
+    if tool_name == "finger" and width <= FINGER_OPEN_GAP and grip_gap < CRUSH_FRAC * width:
         fails.append("CRUSHED")
     if payload_lift < SOFT_LIFT_FRAC * weight:
         fails.append("INSUFFICIENT_LIFT")
@@ -326,7 +349,7 @@ def classify_soft(tool_name, weight, payload_lift, payload_min, min_vac_kpa, min
         dropped = True
     if dropped:
         fails.append(drop_code)
-    if cam_slip > SOFT_SLIP_MAX:
+    if not cam_slip <= SOFT_SLIP_MAX:   # NaN (camera never saw the sticker) can't be verified: counts as SLIP
         fails.append("SLIP")
     if place_err > PLACE_TOL or abs(place_dz) > PLACE_TOL:
         fails.append("FAILED_RELEASE")
@@ -455,15 +478,18 @@ def run_trial(tool_name: str, obj: str | None = None, show: bool = False,
         tool_mass = model.body_subtreemass[model.site_bodyid[model.site("ft").id]]   # kg, known tool mass
         node_mass = model.body_mass[soft_node_bodies(model, flex_id)].sum()           # kg, after perturb_soft
         weight = node_mass * -model.opt.gravity[2]                                    # N, randomised weight
+        node_z_dofs = np.array([model.jnt_dofadr[model.body_jntadr[b] + 2]           # z slide = 3rd joint
+                                for b in soft_node_bodies(model, flex_id)])
         cam_rng = rng if seed is not None else np.random.default_rng(0)               # camera noise
         cam_every = int(round(1 / (CAM_HZ * model.opt.timestep)))                     # steps between frames
         load_filt = 0.0              # N, low-pass filtered wrist load (down = positive)
         tare = 0.0                   # N, load_filt when APPROACH starts (tool still clear of the object)
         payload_lift = np.nan        # N, payload at the end of LIFT
-        payload_min, payload_max = np.inf, -np.inf   # N, over CARRY
+        payload_min, payload_max = np.inf, -np.inf   # N, over CARRY (after PAYLOAD_SKIP)
+        translate_t0 = [row[1] for row in SCHEDULE if row[0] == "TRANSLATE"][0]   # s, TRANSLATE start
         grip_gap, min_gap = np.nan, np.inf           # m, finger pad gap at LIFT start and lowest in CARRY
         sticker, sticker_miss = None, np.nan         # flex vertex index; m from the aim point
-        cam_first, cam_slip = None, 0.0              # first seen sticker position (grasp frame); m
+        cam_first, cam_slip = None, np.nan           # first seen sticker position (grasp frame); m, NaN until seen
         true_first, true_slip = None, 0.0            # same without noise or hiding (ground truth, logged only)
         cam_seen, cam_hidden = 0, 0                  # camera frames used / skipped (tool in the way)
 
@@ -535,11 +561,12 @@ def run_trial(tool_name: str, obj: str | None = None, show: bool = False,
                 max_rot = max(max_rot, rotation_angle(R0, cube.xmat.reshape(3, 3)))
 
             if is_soft:
-                load = wrist_load(model, data, tool_mass, tool_geoms)
+                load = wrist_load(model, data, tool_mass, tool_geoms, node_z_dofs)
                 load_filt += (load - load_filt) * model.opt.timestep / FT_TAU   # first-order low-pass
             if is_soft and name in CARRY:
-                payload_min = min(payload_min, load_filt - tare)
-                payload_max = max(payload_max, load_filt - tare)
+                if step_to_time(step, model.opt.timestep) >= translate_t0 + PAYLOAD_SKIP:
+                    payload_min = min(payload_min, load_filt - tare)
+                    payload_max = max(payload_max, load_filt - tare)
                 if tool_name == "finger":
                     min_gap = min(min_gap, finger_gap(model, data))
                 if step % cam_every == 0:
@@ -553,6 +580,7 @@ def run_trial(tool_name: str, obj: str | None = None, show: bool = False,
                         local = to_grasp_frame(grasp_site, seen)
                         if cam_first is None:
                             cam_first = local
+                            cam_slip = 0.0
                         cam_slip = max(cam_slip, float(np.linalg.norm(local - cam_first)))
                         cam_seen += 1
                     else:
@@ -571,10 +599,11 @@ def run_trial(tool_name: str, obj: str | None = None, show: bool = False,
         if not closed_early and is_soft:
             centroid = soft_verts(model, data, flex_id).mean(axis=0)
             place_err = float(np.linalg.norm(centroid[:2] - target_pos[:2]))
+            place_dz = float(centroid[2] - z0)        # m, centroid height change from pick to place
             code, fails = classify_soft(tool_name, weight, payload_lift, payload_min, min_vac_kpa,
                                         min_gap, grip_gap, info["width_x"], cam_slip,
-                                        place_err, centroid[2] - z0, tool["drop_code"])
-            soft = dict(lift=lift, low_vert=low_vert, place_err=place_err, weight=weight,
+                                        place_err, place_dz, tool["drop_code"])
+            soft = dict(lift=lift, low_vert=low_vert, place_err=place_err, place_dz=place_dz, weight=weight,
                         payload_lift=payload_lift, payload_min=payload_min, payload_max=payload_max,
                         cam_slip=cam_slip, true_slip=true_slip, cam_seen=cam_seen, cam_hidden=cam_hidden,
                         sticker_miss=sticker_miss, grip_gap=grip_gap, min_gap=min_gap)
@@ -627,13 +656,14 @@ def soft_row(tool_name, info, code, fails, soft) -> dict:
     Sensor columns (used in pass/fail): payload_*_n (wrist F/T), slip_mm (camera), grip/min gap
     (finger encoder, finger rows only). min_vac_kpa is added by run_trial for suction.
     Ground truth from the flex vertices, logged only: lift_mm, low_vert_mm, true_slip_mm, and
-    place_err_mm (placement is the one check allowed to use the vertices).
+    place_err_mm and place_dz_mm (placement is the one check allowed to use the vertices).
     rot_deg is left empty (rotation is not checked for soft objects)."""
     row = dict(tool=tool_name, object=info["key"], passed=code is None,
                primary=code or "", all_fails=";".join(fails),
                lift_mm=round(soft["lift"] * 1000, 1), slip_mm=round(soft["cam_slip"] * 1000, 1),
                rot_deg=np.nan,
                place_err_mm=round(soft["place_err"] * 1000, 1),
+               place_dz_mm=round(soft["place_dz"] * 1000, 1),
                height_mm=round(info["height"] * 1000), width_x_mm=round(info["width_x"] * 1000),
                mass_kg=info["mass"], soft=True,
                low_vert_mm=round(soft["low_vert"] * 1000, 1),

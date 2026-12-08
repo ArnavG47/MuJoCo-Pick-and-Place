@@ -9,40 +9,68 @@ The simulation will compare two different end-effectors against many differnt ob
 The simulation has the end-effector(tool) pick and place the same object many times given randomized starting positions. The objects would be randomized to start at different locations from the ideal center-point of the tool, rotations, have different masses and moments of inertia's. The randomization were controlled with a "seed" variable which would allow me to replicate the trial again with the same object conditions. The pertabation for the object with a given seed was the same for both tools so that solely the tool performance is compared. 
 
 ## Results
-Each tool picked and placed each of the 9 objects 20 times, using seeds 0 to 19, for 360 trials in total. Every trial added small random changes to the object: its start position moved up to 3 mm in x and y, it was turned up to 10°, its mass was scaled by 0.8 to 1.2 and the friction was scaled by 0.7 to 1.0. A trial only passed if the object was lifted at least 95% of the 135 mm lift, slipped less than 10 mm in the tool, turned less than 15°, and was set down within 10 mm of the target. I can easily modify these parameters to redefine what "pass" means.
+Each tool picked and placed each of the 24 objects (9 rigid, 15 soft) 20 times, using seeds 0 to 19, for 960 trials in total. Every trial added small random changes to the object: its start position moved up to 3 mm in x and y, it was turned up to 10°, its mass was scaled by 0.8 to 1.2 and the friction was scaled by 0.7 to 1.0. I can easily modify these parameters to redefine what "pass" means.
 
-Overall the fingers passed 157 of 180 trials (87%) and suction passed 101 of 180 (56%). The 95% range is the Wilson confidence interval, which is the range the true pass rate most likely falls in. It matters because 20 passes out of 20 doesn't prove the tool never fails. It only shows the pass rate is at least about 84%. Below is a summary of all the trials which were run in the simulation.
+Overall the fingers passed 210 of 480 trials (44%) and suction passed 115 of 480 (24%). On the rigid objects the fingers passed 145 of 180 (81%) and suction 92 of 180 (51%). On the soft objects the fingers passed 65 of 300 (22%) and suction 23 of 300 (8%). The 95% range is the Wilson confidence interval, which is the range the true pass rate most likely falls in. It matters because 20 passes out of 20 doesn't prove the tool never fails. It only shows the pass rate is at least about 84%. The full per-object results are in the [Index](#index) at the end.
 
-| Object | Finger (95% range) | Suction (95% range) | Most common failure |
-|---|---|---|---|
-| cube | 20/20 (84–100%) | 20/20 (84–100%) | none |
-| flat_bottle | 20/20 (84–100%) | 20/20 (84–100%) | none |
-| tall_bottle | 19/20 (76–99%) | 20/20 (84–100%) | finger: SLIP_OR_DROP (1) |
-| pill_bottle | 18/20 (70–97%) | 20/20 (84–100%) | finger: INSUFFICIENT_LIFT (2) |
-| candy_box | 20/20 (84–100%) | 18/20 (70–97%) | suction: CUP_LOSS_OR_DROP (2) |
-| lego_figure | 20/20 (84–100%) | 3/20 (5–36%) | suction: FAILED_RELEASE (10) |
-| dino_toy | 20/20 (84–100%) | 0/20 (0–16%) | suction: FAILED_RELEASE (20) |
-| ink_box | 20/20 (84–100%) | 0/20 (0–16%) | suction: INSUFFICIENT_LIFT (11) |
-| mug | 0/20 (0–16%) | 0/20 (0–16%) | finger: FAILED_RELEASE (11), suction: CUP_LOSS_OR_DROP (20) |
-
-The results split the objects into three groups. On the cube, the bottles and the candy box both tools did well, and their ranges overlap so much that I can't call a winner on any of them. The fingers clearly won on the Lego figure, the dino toy and the ink box. Because both tools got the same random changes for the same seed, I could compare them trial by trial: across those three objects the fingers passed and suction failed in 57 of 60 trials, and there was no trial where suction passed and the fingers failed. That means the difference comes from the tool and not from one tool getting luckier starting conditions. On the dino toy, suction carried the object but set it down 24 to 43 mm away from the target, so it moved on the cups during the transfer. On the ink box, suction could not lift the box at all in 11 of the 20 trials.
-
-Neither tool could handle the mug. Suction lost its grip in every trial, and the fingers either dropped it or set it down badly. Watching the simulation for the mug in the MuJuCo viewer it seems like the fingers don't open wide enough to release the mug on to the target.
+Suction did well on five objects: the cube, the flat bottle, the candy box, the Lego figure 
+and the sponge. For the sponge in particular the cups held a full 60 kPa in all 20 trials 
+while the fingers crushed it every time. On the pill bottle, the dino toy and the mug the cups
+read 0 kPa for the whole trial and the object moved less than 1 mm, meaning they never 
+sealed. Because both tools got the same random changes for the same seed, I could compare them
+trial by trial: on the rigid objects the fingers passed and suction failed in 61 trials, and 
+the reverse happened only 8 times, so the gap comes from the tool and not from luckier 
+starting conditions. The fingers outperformed on the pill bottle, the dino toy, the tall 
+bottle, the rubber ball, the squeeze bottle and both water bottles. Neither tool could pick up the bags, the poly tube, the bubble mailer, the rice
+bag, the slipper, the foam ball or the soft play ball.
 ### Limits
-- 20 trials per object and tool, on 9 objects. That is enough to show the big differences above, but not to separate tool performance on objects that are close, like on the bottles.
+- 20 trials per object and tool, on 24 objects. That is enough to show the big differences above, but not to separate tool performance on objects that are close, like on the bottles.
 - Each tool gets the object turned to suit it. For example, the lego figure is 21 mm wide between the fingers but 95 mm long under the suction cups. The random changes are added on top of that starting pose. A setup where objects arrive turned the wrong way for one tool would be a different test. The turned lego figure is demonstrated in the videos below.
   <p align="center">
     <img src="results/videos/finger_lego_figure.gif" width="340" alt="Finger gripper picking the Lego figure">
-    <img src="results/videos/suction_lego_figure.gif" width="340" alt="Suction gripper failing to release the Lego figure">
+    <img src="results/videos/suction_lego_figure.gif" width="340" alt="Suction gripper successfully moving Lego figure">
   </p>
-- All objects here are rigid, and the path is fixed with no robot arm, so arm error isn't included.
-- Suction is modelled as two cups that each pull with a set force (10 N) while they touch the object. It does not model air leaking or the cup sealing.
-- The placement check measures distance from the target, so a start offset of up to 3 mm counts against the 10 mm tolerance. I checked that this didn't change any result: suction's placement failures were all 12 mm or more off target, and the fingers' mug placement failures were within 8 mm, so the fingers failed on height instead.
+- The path is fixed with no robot arm, so arm error isn't included.
+- The placement check measures distance from the target, so a start offset of up to 3 mm counts against the 10 mm tolerance. This can matter here: three of the finger tall_bottle failures were only 10.3 to 10.8 mm off target, so they may count as failures only because of where the bottle started.
 
 ### How to reproduce
 ```
-python src/run_batch.py --n 20 --seed 0 --out results/robust.csv    # 360 trials, about 2-3 min
+python src/run_batch.py --n 20 --seed 0 --out results/robust.csv
 python src/summarize.py results/robust.csv
 ```
 To watch any single trial again, use its seed, for example:
 `python src/run_batch.py --objects dino_toy --tools suction --seed 7 --show`
+
+## Index 
+
+#### Rigid objects
+| Object | Finger (95% range) | Suction (95% range) | Most common failure |
+|---|---|---|---|
+| cube | 18/20 (70–97%) | 20/20 (84–100%) | finger: EXCESS_ROTATION (2) |
+| flat_bottle | 19/20 (76–99%) | 20/20 (84–100%) | finger: EXCESS_ROTATION (1) |
+| candy_box | 20/20 (84–100%) | 20/20 (84–100%) | none |
+| lego_figure | 19/20 (76–99%) | 20/20 (84–100%) | finger: SLIP_OR_DROP (1) |
+| tall_bottle | 16/20 (58–92%) | 6/20 (15–52%) | finger: FAILED_RELEASE (3), suction: INSUFFICIENT_LIFT (13) |
+| pill_bottle | 20/20 (84–100%) | 0/20 (0–16%) | suction: INSUFFICIENT_LIFT (20) |
+| dino_toy | 20/20 (84–100%) | 0/20 (0–16%) | suction: INSUFFICIENT_LIFT (20) |
+| ink_box | 8/20 (22–61%) | 6/20 (15–52%) | finger: INSUFFICIENT_LIFT (9), suction: FAILED_RELEASE (8) |
+| mug | 5/20 (11–47%) | 0/20 (0–16%) | finger: FAILED_RELEASE (10), suction: INSUFFICIENT_LIFT (20) |
+
+#### Soft objects
+| Object | Finger (95% range) | Suction (95% range) | Most common failure |
+|---|---|---|---|
+| sponge | 0/20 (0–16%) | 20/20 (84–100%) | finger: CRUSHED (20) |
+| rubber_ball | 20/20 (84–100%) | 0/20 (0–16%) | suction: INSUFFICIENT_LIFT (20) |
+| water_bottle_1l | 18/20 (70–97%) | 0/20 (0–16%) | finger: FAILED_RELEASE (1), suction: INSUFFICIENT_LIFT (20) |
+| squeeze_bottle | 14/20 (48–85%) | 3/20 (5–36%) | finger: FAILED_RELEASE (6), suction: CUP_LOSS_OR_DROP (11) |
+| water_bottle_500ml | 12/20 (39–78%) | 0/20 (0–16%) | finger: FAILED_RELEASE (3), suction: INSUFFICIENT_LIFT (20) |
+| foam_ball | 1/20 (1–24%) | 0/20 (0–16%) | finger: FAILED_RELEASE (19), suction: INSUFFICIENT_LIFT (20) |
+| soft_play_ball | 0/20 (0–16%) | 0/20 (0–16%) | finger: FAILED_RELEASE (13), suction: CUP_LOSS_OR_DROP (12) |
+| slipper | 0/20 (0–16%) | 0/20 (0–16%) | finger: INSUFFICIENT_LIFT (9), suction: INSUFFICIENT_LIFT (20) |
+| rice_bag | 0/20 (0–16%) | 0/20 (0–16%) | both: INSUFFICIENT_LIFT (20) |
+| polybag_small | 0/20 (0–16%) | 0/20 (0–16%) | finger: INSUFFICIENT_LIFT (20), suction: CUP_LOSS_OR_DROP (20) |
+| polybag_medium | 0/20 (0–16%) | 0/20 (0–16%) | both: INSUFFICIENT_LIFT (20) |
+| polybag_large | 0/20 (0–16%) | 0/20 (0–16%) | both: INSUFFICIENT_LIFT (20) |
+| polybag_lumpy | 0/20 (0–16%) | 0/20 (0–16%) | both: INSUFFICIENT_LIFT (20) |
+| poly_tube | 0/20 (0–16%) | 0/20 (0–16%) | both: INSUFFICIENT_LIFT (20) |
+| bubble_mailer | 0/20 (0–16%) | 0/20 (0–16%) | finger: INSUFFICIENT_LIFT (20), suction: CUP_LOSS_OR_DROP (20) |

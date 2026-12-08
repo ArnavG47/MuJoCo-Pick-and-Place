@@ -10,6 +10,11 @@ Each entry has a "kind":
   "soft"   a MuJoCo flexcomp in assets/objects/soft/<key>, made by src/make_soft_objects.py, which
            also writes these entries (size_mm, mass_kg, stiffness, friction, dof, ...).
 Masses are rough estimates of the real products (not measured, not from the dataset).
+
+Optional, any kind: "start_pose" = how the object starts for one tool, e.g.
+    "start_pose": {"suction": {"tilt_deg": [90, 0], "why": "lie on its side: ..."}}
+tilt_deg turns the object about world x, then world y (degrees) before it is put on the table
+(see tilt_matrix). A tool with no entry gets the object standing as built, as before.
 """
 import json
 import os
@@ -24,6 +29,7 @@ TABLE_TOP = 0.40     # m, top face of table_top in models/table.xml
 DROP_GAP  = 0.001    # m, start 1 mm above the table; settles during SETTLE_OBJECT
 OBJ_PREFIX = "obj_"
 OBJ_BODY  = OBJ_PREFIX + "model"   # body name after attach
+SOFT_DIR  = "assets/objects/soft"   # soft object folders; mesh_coarse.obj is the simulated mesh
 
 with open(CATALOG_PATH) as f:
     CATALOG = json.load(f)   # key -> dict(kind, mass_kg, ...), in file order (rigid, then soft)
@@ -55,8 +61,40 @@ def _load_spec(key: str) -> mujoco.MjSpec:
     return spec
 
 
-def hull_box(key: str):
-    """Axis-aligned box (lo, hi corners, m) around a rigid object's collision geoms, in its own frame."""
+def tilt_matrix(tilt_deg) -> np.ndarray:
+    """3x3 rotation of a start pose: tilt_deg[0] degrees about world x, then tilt_deg[1] degrees
+    about world y. [90, 0] lays a standing object on its side (its height ends up along y)."""
+    ax = np.radians(tilt_deg[0])
+    ay = np.radians(tilt_deg[1])
+    rot_x = np.array([[1, 0, 0],
+                      [0, np.cos(ax), -np.sin(ax)],
+                      [0, np.sin(ax), np.cos(ax)]])
+    rot_y = np.array([[np.cos(ay), 0, np.sin(ay)],
+                      [0, 1, 0],
+                      [-np.sin(ay), 0, np.cos(ay)]])
+    return rot_y @ rot_x
+
+
+def start_pose(key: str, tool: str | None):
+    """Object `key`'s start pose for `tool` ("finger" / "suction") from the catalog, or None."""
+    if tool is None:
+        return None
+    return CATALOG[key].get("start_pose", {}).get(tool)
+
+
+def soft_mesh_verts(key: str) -> np.ndarray:
+    """(n, 3) vertices (m) of soft object `key`'s simulated mesh (mesh_coarse.obj), as built."""
+    verts = []
+    with open(os.path.join(SOFT_DIR, key, "mesh_coarse.obj")) as f:
+        for line in f:
+            if line.startswith("v "):                      # "v x y z" = one vertex
+                verts.append([float(v) for v in line.split()[1:4]])
+    return np.array(verts)
+
+
+def hull_box(key: str, rot=None):
+    """Axis-aligned box (lo, hi corners, m) around a rigid object's collision geoms, in its own frame.
+    rot: optional 3x3 start-pose rotation (tilt_matrix); then the box is of the turned object."""
     model = _load_spec(key).compile()
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
@@ -73,11 +111,13 @@ def hull_box(key: str):
             v = centre + signs * half
         pts.append(v @ data.geom_xmat[g].reshape(3, 3).T + data.geom_xpos[g])
     pts = np.vstack(pts)
+    if rot is not None:
+        pts = pts @ rot.T                   # turn every point by the start pose
     return pts.min(0), pts.max(0)
 
 
 @lru_cache(maxsize=None)
-def object_info(key: str, long_axis_x: bool) -> dict:
+def object_info(key: str, long_axis_x: bool, tool: str | None = None) -> dict:
     """Placement and size of any catalog object on the table, in world frame (m, kg).
 
     long_axis_x=False: rotate so the narrow side faces the fingers (they close along world x).
@@ -86,13 +126,22 @@ def object_info(key: str, long_axis_x: bool) -> dict:
     Extra fields: body (the body to track) + pos + quat (rigid), flex + pos + yaw (soft).
     A soft object has no single body: its mesh is centred on x = y = 0 with its lowest point at
     z = 0, and trial_runner applies yaw by moving the flex nodes (the flexcomp is pasted unrotated).
+    tool: "finger" / "suction", to look up the object's start pose for that tool (None = no pose).
+    With a start pose the sizes are those of the turned object, and info gets "tilt_deg".
     """
     entry = CATALOG[key]
+    pose = start_pose(key, tool)
+    rot = None
+    if pose is not None:
+        rot = tilt_matrix(pose["tilt_deg"])
     if entry["kind"] == "rigid":
-        lo, hi = hull_box(key)
+        lo, hi = hull_box(key, rot)
         size = hi - lo
-    else:
+    elif rot is None:
         size = [v / 1000 for v in entry["size_mm"]]   # mm -> m
+    else:
+        turned = soft_mesh_verts(key) @ rot.T          # m, mesh vertices in the start pose
+        size = turned.max(0) - turned.min(0)
 
     # Yaw 90 deg about z if the wanted axis is currently along y.
     turn = (size[0] > size[1]) != long_axis_x
@@ -113,15 +162,24 @@ def object_info(key: str, long_axis_x: bool) -> dict:
     else:
         c = (lo + hi) / 2
         c_rot = np.array([-c[1], c[0]]) if turn else c[:2]   # box centre after the yaw
+        quat = [np.cos(yaw / 2), 0, 0, np.sin(yaw / 2)]
+        if rot is not None:                                  # start pose first, then the yaw
+            tilt_quat = np.zeros(4)
+            mujoco.mju_mat2Quat(tilt_quat, rot.flatten())
+            both = np.zeros(4)
+            mujoco.mju_mulQuat(both, np.array(quat), tilt_quat)
+            quat = list(both)
         info.update(body=OBJ_BODY,
                     pos=[-c_rot[0], -c_rot[1], TABLE_TOP + DROP_GAP - lo[2]],   # box centre lands on x=y=0
-                    quat=[np.cos(yaw / 2), 0, 0, np.sin(yaw / 2)])
+                    quat=quat)
+    if pose is not None:
+        info["tilt_deg"] = pose["tilt_deg"]      # trial_runner turns a soft object's nodes by this
     return info
 
 
-def add_object(scene: mujoco.MjSpec, key: str, long_axis_x: bool) -> dict:
-    """Put rigid object `key` on the table in `scene`. Returns object_info."""
-    info = object_info(key, long_axis_x)
+def add_object(scene: mujoco.MjSpec, key: str, long_axis_x: bool, tool: str | None = None) -> dict:
+    """Put rigid object `key` on the table in `scene`, in its start pose for `tool`. Returns object_info."""
+    info = object_info(key, long_axis_x, tool)
     frame = scene.worldbody.add_frame(pos=info["pos"], quat=info["quat"])
     scene.attach(_load_spec(key), prefix=OBJ_PREFIX, frame=frame)
     return info

@@ -12,7 +12,16 @@
   "lego_figure": {
     "kind": "rigid",
     "folder": "scanned/Android_Lego",
-    "mass_kg": 0.1
+    "mass_kg": 0.1,
+    "start_pose": {
+      "suction": {
+        "tilt_deg": [
+          89.2,
+          0.2
+        ],
+        "why": "lie on its back: 106 x 95 mm surface; standing, the top is a ridge about 7 mm wide that the cups cannot seal on. Resting tilt found by letting it settle."
+      }
+    }
   },
   "pill_bottle": {
     "kind": "rigid",
@@ -22,7 +31,16 @@
   "ink_box": {
     "kind": "rigid",
     "folder": "scanned/Canon_Pixma_Ink_Cartridge_8",
-    "mass_kg": 0.05
+    "mass_kg": 0.05,
+    "start_pose": {
+      "suction": {
+        "tilt_deg": [
+          177.3,
+          -83.2
+        ],
+        "why": "lie on a big 119 x 95 mm face; standing, the top is a thin ridge. The scanned hulls make this face rest about 7 deg off flat, so the seal is only sometimes made. Resting tilt found by letting it settle."
+      }
+    }
   },
   "dino_toy": {
     "kind": "rigid",
@@ -42,7 +60,16 @@
   "candy_box": {
     "kind": "rigid",
     "folder": "scanned/Nestle_Nips_Hard_Candy_Peanut_Butter",
-    "mass_kg": 0.12
+    "mass_kg": 0.12,
+    "start_pose": {
+      "suction": {
+        "tilt_deg": [
+          90.5,
+          0.0
+        ],
+        "why": "lie flat on its 153 x 88 mm face (cups need about 49 x 24 mm); standing on its 88 x 42 mm end it tips under the cups (EXCESS_ROTATION). Resting tilt found by letting it settle."
+      }
+    }
   },
   "polybag_small": {
     "kind": "soft",
@@ -204,7 +231,16 @@
       270.0
     ],
     "vertices": 14752,
-    "vertices_coarse": 3876
+    "vertices_coarse": 3876,
+    "start_pose": {
+      "suction": {
+        "tilt_deg": [
+          90.0,
+          0.0
+        ],
+        "why": "lie on its side: the 80 mm body curves only about 1.8 mm across a cup, within the 2 mm seal gap; standing, the top is a 21 mm cap. Seals when the cups line up with the bottle; the seed yaw (up to 25 deg) often turns it off that line, and the tool has no wrist yaw."
+      }
+    }
   },
   "squeeze_bottle": {
     "kind": "soft",
@@ -222,7 +258,16 @@
       190.0
     ],
     "vertices": 9330,
-    "vertices_coarse": 2356
+    "vertices_coarse": 2356,
+    "start_pose": {
+      "suction": {
+        "tilt_deg": [
+          90.0,
+          0.0
+        ],
+        "why": "lie on its flat oval side: the 190 x 64 mm side is flat enough for both cups (about 49 x 24 mm); standing, the top is a 21 x 13 mm cap. Seals when the cups line up with the bottle; the seed yaw (up to 25 deg) often turns it off that line, and the tool has no wrist yaw."
+      }
+    }
   },
   "foam_ball": {
     "kind": "soft",

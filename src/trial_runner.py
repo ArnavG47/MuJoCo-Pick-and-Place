@@ -7,12 +7,14 @@ import math
 import imageio.v3 as iio
 from numpy.typing import NDArray
 from build_models import build_finger_scene, build_suction_scene, GRASP_Z, SUCTION_GRASP_Z, SUCTION_DEFAULTS, CLOSED_TIP_Z
-from objects import object_info, TABLE_TOP
+from objects import object_info, tilt_matrix, TABLE_TOP, DROP_GAP
 from suction import VacuumCups, RigidTarget
 from flex_contact import FlexTarget
 import sys
 
 START = np.array([0.0, 0.0, 0.7])
+START_CLEARANCE = 0.03         # m, gap between the object's top and the tool's lowest point when a tall
+                               #    object forces the tool to start higher (see clear_start)
 
 LIFT_HEIGHT = 0.135            # m, commanded lift
 LIFT_FRAC   = 0.95             # clear by ≥ 95% of commanded lift
@@ -21,7 +23,9 @@ ROT_MAX     = np.radians(15)   # rad, Guide 11.3
 PLACE_TOL   = 0.010            # m, tolerance for final object position
 TRANSPORT   = {"LIFT", "TRANSLATE", "HOLD_AT_TARGET", "LOWER"}
 
-def make_phases(grasp):
+def make_phases(grasp, start):
+    """grasp: grasp-site position (m) when grasping. start: grasp-site position (m) to hold during
+    SETTLE_OBJECT (START, or higher for tall objects, see clear_start)."""
     up_pre  = np.array([0, 0, 0.085])
     up_lift = np.array([0, 0, LIFT_HEIGHT])
     over    = np.array([0.3, 0, 0])
@@ -33,7 +37,7 @@ def make_phases(grasp):
 
     # (name, duration_s, end_position)
     return [ 
-        ("SETTLE_OBJECT",    0.5,  START),
+        ("SETTLE_OBJECT",    0.5,  start),
         ("MOVE_TO_PREGRASP", 0.5,  PREGRASP),
         ("APPROACH",         1.0,  grasp),         # 100 mm at 100 mm/s
         ("ENGAGE",           0.25, grasp),
@@ -73,12 +77,14 @@ TOOLS = {
     "finger":  dict(build=build_finger_scene,
                     long_axis_x=False,   # objects.object_info: narrow side faces the fingers
                     grasp_z=GRASP_Z,
+                    tip_z=CLOSED_TIP_Z,  # m, flange to the tool's lowest point (closed finger tips)
                     engage={"g_driving_actuator": 0.8}, #actuator name and ctrl value
                     release={"g_driving_actuator": 0.0},
                     drop_code="SLIP_OR_DROP"),
     "suction": dict(build=lambda obj: build_suction_scene(obj, **SUCTION_DEFAULTS),
                     long_axis_x=True,    # long side along the cup spacing
                     grasp_z= SUCTION_GRASP_Z,
+                    tip_z=SUCTION_GRASP_Z,   # m, flange to the tool's lowest point (the cup lips)
                     engage={"s_left_vacuum": 1, "s_right_vacuum": 1},
                     release={"s_left_vacuum": 0, "s_right_vacuum": 0},
                     drop_code="CUP_LOSS_OR_DROP")
@@ -121,6 +127,14 @@ def perturb(model: mujoco.MjModel, data: mujoco.MjData, info: dict,
     qold = data.qpos[qadr+3:qadr+7].copy()   # (w, x, y, z)
     #   - mujoco.mju_mulQuat(<where to write>, q_yaw, old)
     mujoco.mju_mulQuat(data.qpos[qadr+3:qadr+7], qyaw, qold)
+    # Start pose (lying down): the body origin can sit far from the object's middle (candy box: 77 mm),
+    # so the turn above would also swing the middle sideways. Turn about the middle instead, like
+    # an upright object (whose origin is within 1.5 mm of its middle). The middle is at (dx, dy).
+    if "tilt_deg" in info:
+        rx = data.qpos[qadr + 0] - dx                      # m, origin relative to the middle
+        ry = data.qpos[qadr + 1] - dy
+        data.qpos[qadr + 0] = dx + np.cos(dyaw) * rx - np.sin(dyaw) * ry
+        data.qpos[qadr + 1] = dy + np.sin(dyaw) * rx + np.cos(dyaw) * ry
 
     # TODO 5: draw k_mass; scale model.body_mass[bid] and model.body_inertia[bid]
     k_mass = rng.uniform(PERTURB["mass"][0], PERTURB["mass"][1])
@@ -166,6 +180,28 @@ def move_soft_object(model: mujoco.MjModel, data: mujoco.MjData, flex_id: int,
         j = model.body_jntadr[b]           # first of the node's 3 slide joints (x, then y, then z)
         data.qpos[model.jnt_qposadr[j]] += new_x - x
         data.qpos[model.jnt_qposadr[j + 1]] += new_y - y
+
+
+def tilt_soft_object(model: mujoco.MjModel, data: mujoco.MjData, flex_id: int, rot: NDArray):
+    """Put a soft object in its start pose: turn it by the 3x3 rotation `rot` (objects.tilt_matrix)
+    about the middle of its box, then move it so it sits like before: lowest vertex DROP_GAP above
+    the table and box centred on x = y = 0. Works by changing the nodes' slide-joint qpos, like
+    move_soft_object. The vertices follow the nodes exactly, because every vertex is a fixed
+    weighted average of the nodes (weights add up to 1), so turning the nodes turns the mesh.
+    Call before move_soft_object and before mj_forward."""
+    mujoco.mj_forward(model, data)                         # node and vertex positions for the current qpos
+    verts = soft_verts(model, data, flex_id)               # (n, 3) m, world
+    middle = (verts.min(axis=0) + verts.max(axis=0)) / 2   # m, centre of the object's box
+    turned = (verts - middle) @ rot.T                      # vertices turned about that centre
+    shift = np.array([-(turned[:, 0].min() + turned[:, 0].max()) / 2,    # box centre to x = 0
+                      -(turned[:, 1].min() + turned[:, 1].max()) / 2,    # box centre to y = 0
+                      TABLE_TOP + DROP_GAP - turned[:, 2].min()])        # lowest vertex just above the table
+    for b in soft_node_bodies(model, flex_id):
+        old = data.xpos[b].copy()                          # m, node position now
+        new = rot @ (old - middle) + shift                 # m, node position in the start pose
+        j = model.body_jntadr[b]                           # first of the node's 3 slide joints (x, y, z)
+        for k in range(3):
+            data.qpos[model.jnt_qposadr[j + k]] += new[k] - old[k]
 
 
 def perturb_soft(model: mujoco.MjModel, data: mujoco.MjData, flex_id: int,
@@ -229,7 +265,51 @@ def tool_body_ids(model: mujoco.MjModel) -> set:
     return ids
 
 
-def wrist_load(model: mujoco.MjModel, data: mujoco.MjData, tool_mass: float, tool_geoms: set,
+def tracked_point(body, middle_local):
+    """World position (m) the rigid checks (lift, slip, place) follow: the body origin, or, for an
+    object with a start pose, its middle. middle_local: the middle in the body frame (m), or None.
+    A lying object's origin can sit 50-80 mm from its middle, where the cups hold it, so a small
+    turn of the object would show up as a big slip or placement error at the origin."""
+    if middle_local is None:
+        return body.xpos
+    return body.xpos + body.xmat.reshape(3, 3) @ middle_local
+
+
+def clear_start(model: mujoco.MjModel, data: mujoco.MjData, tool: dict, info: dict) -> NDArray:
+    """Grasp-site position (m) to hold during SETTLE_OBJECT. Call right after the first mj_forward.
+
+    The flange is built at z = 0.7 m (build_models.FLANGE_START), so at t = 0 the tool's lowest
+    point is at 0.7 - tip_z: about 0.57 m for suction, 0.54 m for fingers. A tall object (water
+    bottles, squeeze bottle, soft play ball) reaches into the tool there, gets wedged on it and
+    never settles on the table.
+    If any tool geom touches something at t = 0 (up in the air the only thing it can touch is the
+    object), the flange is moved up so the tool's lowest point is START_CLEARANCE above the
+    object's top, and the SETTLE position is raised to match so the tool doesn't come back down.
+    Otherwise nothing changes and START is returned (every rigid object and the shorter soft ones).
+    """
+    tool_bodies = tool_body_ids(model)
+    touching = False
+    for i in range(data.ncon):
+        con = data.contact[i]
+        for g in con.geom:                      # the two geom ids of this contact (-1 = a flex side)
+            if g >= 0 and model.geom_bodyid[g] in tool_bodies:
+                touching = True
+    if not touching:
+        return START.copy()
+
+    flange_z = info["top_z"] + tool["tip_z"] + START_CLEARANCE        # m, new flange height at t = 0
+    flange_jnt = model.body_jntadr[model.body("flange").id]           # the flange's free joint
+    data.qpos[model.jnt_qposadr[flange_jnt] + 2] = flange_z            # free joint qpos: x, y, z, quaternion
+    mid = model.body("carrier").mocapid[0]
+    data.mocap_pos[mid][2] = flange_z            # the carrier (weld target) starts at the same height
+    mujoco.mj_forward(model, data)               # update the poses for the new flange height
+
+    start = START.copy()
+    start[2] = max(START[2], flange_z - tool["grasp_z"])    # grasp-site height that keeps that flange height
+    return start
+
+
+def wrist_load(model: mujoco.MjModel, data: mujoco.MjData, tool_mass: float, tool_geoms: NDArray,
                node_z_dofs: NDArray) -> float:
     """Downward force (N) the tool hangs on the wrist with, minus the tool's own weight and inertia.
 
@@ -245,6 +325,7 @@ def wrist_load(model: mujoco.MjModel, data: mujoco.MjData, tool_mass: float, too
        contacts (polybag_small on suction: 52.4 N vs 47.0 N), so the tool side read 5 N too heavy.
        The object hangs according to the object-side force, so that is the reaction a real
        sensor would feel (Newton 3). For dof="trilinear" (sponge) both sides agree.
+    tool_geoms: geom ids (numpy array) of the tool's geoms.
     node_z_dofs: dof index of each node's z slide joint.
     """
     R = data.site("ft").xmat.reshape(3, 3)                  # site frame -> world
@@ -252,23 +333,30 @@ def wrist_load(model: mujoco.MjModel, data: mujoco.MjData, tool_mass: float, too
     accel = R @ data.sensor("wrist_accel").data            # m/s^2, world
     load = force[2] - tool_mass * accel[2]                 # N, down = positive
 
-    # constraint rows (data.efc_*) that belong to tool-flex contacts
-    rows = []
-    for i in range(data.ncon):
-        con = data.contact[i]
-        if con.flex[0] < 0 and con.flex[1] < 0:
-            continue                                       # not a flex contact: the sensor already sees it
-        if con.geom[0] not in tool_geoms and con.geom[1] not in tool_geoms:
-            continue                                       # flex on the table, not on the tool
-        if con.efc_address < 0:
-            continue                                       # contact makes no constraint rows (excluded)
-        if model.opt.cone == mujoco.mjtCone.mjCONE_ELLIPTIC:
-            n_rows = con.dim                               # elliptic cone: one row per contact direction
-        else:
-            n_rows = max(1, 2 * (con.dim - 1))             # pyramidal cone: two rows per friction direction
-        rows.extend(range(con.efc_address, con.efc_address + n_rows))
-    if not rows:
-        return load
+    # which contacts are tool-flex contacts (one True/False per contact).
+    # data.contact.<field> gives that field for every contact at once as a numpy array, which is
+    # much faster than looking at data.contact[i] one contact at a time (this runs every step).
+    flex = data.contact.flex                               # (ncon, 2) flex id of each side, -1 = not a flex
+    geom = data.contact.geom                               # (ncon, 2) geom id of each side, -1 = a flex
+    is_flex = (flex[:, 0] >= 0) | (flex[:, 1] >= 0)        # not a flex contact: the sensor already sees it
+    on_tool = np.isin(geom, tool_geoms).any(axis=1)        # either side is a tool geom (not the flex on the table)
+    tool_flex = is_flex & on_tool
+    if not tool_flex.any():
+        return load                                        # nothing touches the object (most steps)
+
+    # constraint rows (data.efc_*) that belong to those contacts. MuJoCo labels every row:
+    # data.efc_type says what made it (contact, joint limit, ...) and, for a contact row,
+    # data.efc_id is the index of its contact. A contact with no rows (excluded) never shows up.
+    # (int(...): numpy is very slow comparing an array with the MuJoCo enum objects themselves)
+    frictionless = int(mujoco.mjtConstraint.mjCNSTR_CONTACT_FRICTIONLESS)
+    pyramidal = int(mujoco.mjtConstraint.mjCNSTR_CONTACT_PYRAMIDAL)
+    elliptic = int(mujoco.mjtConstraint.mjCNSTR_CONTACT_ELLIPTIC)
+    row_type = data.efc_type
+    is_contact_row = (row_type == frictionless) | (row_type == pyramidal) | (row_type == elliptic)
+    contact_rows = np.nonzero(is_contact_row)[0]
+    rows = contact_rows[tool_flex[data.efc_id[contact_rows]]]
+    if len(rows) == 0:
+        return load                                        # tool-flex contacts, but all excluded (no rows)
 
     f = np.zeros(data.nefc)                                # constraint forces, only the tool-flex rows kept
     f[rows] = data.efc_force[rows]
@@ -425,18 +513,24 @@ def run_trial(tool_name: str, obj: str, show: bool = False,
     if suction_model not in SUCTION_MODELS:
         raise ValueError(f"suction_model must be one of {SUCTION_MODELS}, got {suction_model!r}")
     tool = TOOLS[tool_name]
-    info = object_info(obj, tool["long_axis_x"])
+    info = object_info(obj, tool["long_axis_x"], tool_name)
     is_soft = info["kind"] == "soft"
     if is_soft and tool_name == "suction":
         suction_model = "vacuum"
-    SCHEDULE = build_schedule(make_phases(grasp_point(tool_name, info)), START)
-
 
     model: mujoco.MjModel = tool["build"](obj).compile()
     data = mujoco.MjData(model)
     if is_soft:
         flex_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_FLEX, info["flex"])
+        if "tilt_deg" in info:                                          # start pose from the catalog
+            tilt_soft_object(model, data, flex_id, tilt_matrix(info["tilt_deg"]))
         move_soft_object(model, data, flex_id, info["yaw"], 0.0, 0.0)   # turn the wanted side to x
+    middle_local = None                    # rigid start pose: the object's middle in its body frame (m)
+    if not is_soft and "tilt_deg" in info:
+        mujoco.mj_kinematics(model, data)  # body pose as placed by object_info (before perturb)
+        b = data.body(info["body"])
+        middle = np.array([0.0, 0.0, TABLE_TOP + DROP_GAP + info["height"] / 2])   # object_info centred it here
+        middle_local = b.xmat.reshape(3, 3).T @ (middle - b.xpos)
     if seed is not None: 
         rng = np.random.default_rng(seed)
         if is_soft:
@@ -445,11 +539,15 @@ def run_trial(tool_name: str, obj: str, show: bool = False,
             pert_vals = perturb(model, data, info, rng)
 
     mid = model.body("carrier").mocapid[0]
+    prev_name = None
+    mujoco.mj_forward(model, data) #needed to evaluate the current position and remove the 0's initialization
+
+    # start the tool higher if a tall object would start inside it (START for everything else)
+    start = clear_start(model, data, tool, info)
+    SCHEDULE = build_schedule(make_phases(grasp_point(tool_name, info), start), start)
     T_END = SCHEDULE[-1][2] + 1.0   # end of RETRACT + 1 s
     n_steps = int(round(T_END/model.opt.timestep))
 
-    prev_name = None
-    mujoco.mj_forward(model, data) #needed to evaluate the current position and remove the 0's initialization
     if is_soft:
         body = None                    # no single body: soft objects are tracked by their vertices
     else:
@@ -471,7 +569,7 @@ def run_trial(tool_name: str, obj: str, show: bool = False,
     # soft objects: wrist F/T, finger encoder and sticker camera (see classify_soft)
     if is_soft:
         tool_bodies = tool_body_ids(model)
-        tool_geoms = set(g for g in range(model.ngeom) if model.geom_bodyid[g] in tool_bodies)
+        tool_geoms = np.array([g for g in range(model.ngeom) if model.geom_bodyid[g] in tool_bodies])
         tool_mass = model.body_subtreemass[model.site_bodyid[model.site("ft").id]]   # kg, known tool mass
         node_mass = model.body_mass[soft_node_bodies(model, flex_id)].sum()           # kg, after perturb_soft
         weight = node_mass * -model.opt.gravity[2]                                    # N, randomised weight
@@ -516,11 +614,11 @@ def run_trial(tool_name: str, obj: str, show: bool = False,
                     print(f"{step_to_time(step, model.opt.timestep):.5f}s  enter {name}")
                 # reference pose: tool has held the object for HOLD_CONTACT, object still on the table
                 if name == "LIFT" and not is_soft:
-                    rel0 = (body.xpos - grasp_site.xpos).copy()
+                    rel0 = (tracked_point(body, middle_local) - grasp_site.xpos).copy()
                     R0 = body.xmat.reshape(3, 3).copy()
-                    z0 = body.xpos[2]
+                    z0 = tracked_point(body, middle_local)[2]
                 if name == "TRANSLATE" and not is_soft:
-                    lift = body.xpos[2] - z0
+                    lift = tracked_point(body, middle_local)[2] - z0
                 # soft objects, ground truth (logged only): centroid rise and lowest vertex over LIFT
                 if name == "LIFT" and is_soft:
                     z0 = soft_verts(model, data, flex_id)[:, 2].mean()
@@ -553,7 +651,7 @@ def run_trial(tool_name: str, obj: str, show: bool = False,
 
             # slip = change in the object's offset from the tool; rotation relative to the reference pose
             if name in TRANSPORT and not is_soft:
-                slip = np.linalg.norm((body.xpos - grasp_site.xpos) - rel0)
+                slip = np.linalg.norm((tracked_point(body, middle_local) - grasp_site.xpos) - rel0)
                 max_slip = max(max_slip, slip)
                 max_rot = max(max_rot, rotation_angle(R0, body.xmat.reshape(3, 3)))
 
@@ -611,7 +709,8 @@ def run_trial(tool_name: str, obj: str, show: bool = False,
                       f"\npayload end of LIFT={payload_lift:.3f} N, weight={weight:.3f} N, "
                       f"min in carry={payload_min:.3f} N, camera slip={cam_slip*1000:.1f} mm")
         elif not closed_early:
-            code, fails = classify(lift, max_slip, max_rot, body.xpos, target_pos, z0, tool["drop_code"])
+            code, fails = classify(lift, max_slip, max_rot, tracked_point(body, middle_local), target_pos, z0,
+                                   tool["drop_code"])
             if verbose:
                 print("PASS" if code is None else f"FAIL: {code} \nAll fails: {', '.join(fails)}",
                       f"\nlift={lift*1000:.0f}mm slip={max_slip*1000:.1f}mm rot={np.degrees(max_rot):.1f}deg")
@@ -634,7 +733,7 @@ def run_trial(tool_name: str, obj: str, show: bool = False,
                     primary=code or "", all_fails=";".join(fails),
                     lift_mm=round(lift * 1000, 1), slip_mm=round(max_slip * 1000, 1),
                     rot_deg=round(float(np.degrees(max_rot)), 1),
-                    place_err_mm=round(float(np.linalg.norm(body.xpos[:2] - target_pos[:2])) * 1000, 1),
+                    place_err_mm=round(float(np.linalg.norm(tracked_point(body, middle_local)[:2] - target_pos[:2])) * 1000, 1),
                     height_mm=round(info["height"] * 1000), width_x_mm=round(info["width_x"] * 1000),
                     mass_kg=info["mass"])
     if cups is not None:   # extra columns only in vacuum mode, so adhesion rows stay as before

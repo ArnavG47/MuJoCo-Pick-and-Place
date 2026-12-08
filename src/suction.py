@@ -326,6 +326,16 @@ class VacuumCups:
         self._own[:] = 0.0
 
         for i in range(len(self.names)):
+            # Valve off and no vacuum left: the pressure stays exactly 0 whatever the seal is
+            # (no pump, nothing to vent), so there is no force. Skip the seal rays, the slow part.
+            # (Right after release p is still > 0, so the full check still runs while it vents.)
+            valve_on = d.ctrl[self.act_ids[i]] >= P.valve_on_at
+            if not valve_on and self.p[i] == 0.0:
+                self._read[i] = dict(name=self.names[i], valve_on=False, pressure_kpa=0.0,
+                                     sealed=None, leak_area_mm2=None, force_n=0.0,
+                                     gaps_mm=[None] * P.n_rim)
+                continue
+
             r = self.radii[i]
             origin = d.site_xpos[self.site_ids[i]]                  # lip centre, world
             R = d.site_xmat[self.site_ids[i]].reshape(3, 3)          # site frame -> world
@@ -340,7 +350,6 @@ class VacuumCups:
             sealed = bool(np.all(leak_gap == 0.0))
 
             # 2. pneumatics
-            valve_on = d.ctrl[self.act_ids[i]] >= P.valve_on_at
             self.p[i] = self._integrate_pressure(self.p[i], a_leak, valve_on, dt)
 
             # 3. force: F = p * A_cup, object pulled toward the cup (-axis), cup pulled toward the
@@ -369,6 +378,8 @@ class VacuumCups:
             leak_area_mm2 total open leak area, mm^2
             force_n       suction force applied this step, N (= p * pi r^2, 0 if no surface)
             gaps_mm       lip-to-surface gap per rim ray, mm (None = ray missed the target)
+        While the valve is off and the cup holds no vacuum the seal is not checked (it cannot
+        change anything): then sealed and leak_area_mm2 are None and every gap is None.
         """
         return [dict(r) for r in self._read]
 

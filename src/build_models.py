@@ -32,9 +32,10 @@ def make_soft_table_scene(key: str) -> mujoco.MjSpec:
     return scene
 
 
-def make_flange_scene(obj: str, long_axis_x: bool):
+def make_flange_scene(obj: str, long_axis_x: bool, tool: str):
     """Table scene with object `obj` (key in objects.CATALOG) and a free flange body for the tool.
-    long_axis_x: how to turn the object, see objects.object_info."""
+    long_axis_x: how to turn the object, see objects.object_info. tool: "finger" / "suction", for
+    the object's start pose (a soft object's pose is applied later, in trial_runner)."""
     kind = CATALOG[obj]["kind"]
     if kind == "soft":
         scene = make_soft_table_scene(obj)
@@ -54,7 +55,7 @@ def make_flange_scene(obj: str, long_axis_x: bool):
     frame = flange.add_frame(name="rot_frame", quat=[0, 1, 0, 0])
 
     if kind == "rigid":
-        add_object(scene, obj, long_axis_x)   # puts the rigid object on the table
+        add_object(scene, obj, long_axis_x, tool)   # puts the rigid object on the table
     return scene, flange, frame
 
 def add_wrist_ft(scene: mujoco.MjSpec, body_name: str):
@@ -79,7 +80,7 @@ def add_wrist_ft(scene: mujoco.MjSpec, body_name: str):
 
 def build_finger_scene(obj: str) -> mujoco.MjSpec:
     """obj: key in objects.CATALOG."""
-    scene, flange, frame = make_flange_scene(obj, long_axis_x=False)   # narrow side faces the fingers
+    scene, flange, frame = make_flange_scene(obj, long_axis_x=False, tool="finger")   # narrow side faces the fingers
     gripper = mujoco.MjSpec.from_file(str(GRIPPER_XML))
 
     # TODO 2: attach the gripper spec into that frame with PREFIX
@@ -130,7 +131,7 @@ def make_epick_spec(cup_r: float, spacing: float, f_cup: float) -> mujoco.MjSpec
 
 def build_suction_scene(obj: str, **params) -> mujoco.MjSpec:
     """obj: key in objects.CATALOG. params: make_epick_spec args."""
-    scene, flange, frame = make_flange_scene(obj, long_axis_x=True)    # long side runs along the cup spacing
+    scene, flange, frame = make_flange_scene(obj, long_axis_x=True, tool="suction")    # long side runs along the cup spacing
     suction = make_epick_spec(**params)
 
     # TODO 2: attach the suction spec into that frame with PREFIX

@@ -542,6 +542,7 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     with open(CATALOG_PATH) as f:
         catalog = json.load(f)
+    old_poses = {k: v["start_pose"] for k, v in catalog.items() if "start_pose" in v}   # hand-chosen, keep them
     catalog = {k: v for k, v in catalog.items() if v["kind"] != "soft"}   # keep rigid; soft rewritten below
     show, show_assets = [], []
     cols = 5
@@ -563,6 +564,8 @@ def main():
                              damping_s=damp, friction=mu, dof=dof,
                              size_mm=[round(v * 1000, 1) for v in size],
                              vertices=fine["verts"], vertices_coarse=coarse["verts"])
+        if name in old_poses:
+            catalog[name]["start_pose"] = old_poses[name]
         print(f"{name:20s} {cat:8s} {size[0]*1000:5.0f} x {size[1]*1000:4.0f} x {size[2]*1000:4.0f} mm  "
               f"{mass:5.3f} kg  E={young:7.1e} Pa  {dof:9s} {fine['verts']:6d} / {coarse['verts']:5d} verts")
 

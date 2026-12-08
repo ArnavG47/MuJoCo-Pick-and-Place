@@ -357,10 +357,17 @@ class FlexTarget:
                    a ray from outside enters the object. Start rays outside the object (e.g. a few
                    mm behind the cup lip); a ray starting inside sees only surface further on.
                    True: back faces count too, so a ray starting inside returns where it exits.
-        Returns (R,) distances in metres along `direction` to the first surface hit (t >= 0),
-        np.inf where a ray misses. Uses the current data.flexvert_xpos, so call it after
-        mj_step / mj_forward."""
-        return self._cast(data, origins, direction, both_sides)[0]
+        Returns (R,) distances in metres along `direction` to the first surface hit
+        (>= -flex_radius, see below), np.inf where a ray misses. Uses the current
+        data.flexvert_xpos, so call it after mj_step / mj_forward.
+
+        The distance is to the surface the cup actually touches: MuJoCo collides a flex as its
+        mesh grown by the flexcomp's radius (model.flex_radius, 1 mm for our objects), so a cup
+        lip resting on the object sits that far off the bare mesh. The radius is taken off the
+        hit on the bare mesh; without that, every lip gap read 1 mm too big. A ray that starts
+        inside that 1 mm layer gives a value down to -flex_radius."""
+        t = self._cast(data, origins, direction, both_sides)[0]
+        return t - self.model.flex_radius[self.flex_id]     # m; a miss stays np.inf
 
     def ray(self, data, origin, direction, both_sides=False):
         """Distance in metres along unit `direction` from `origin` (world, m) to the first hit on this
@@ -368,6 +375,7 @@ class FlexTarget:
         data.flexvert_xpos, so call it after mj_step / mj_forward. For several rays with the same
         direction, rays() is faster."""
         t = self._cast(data, np.asarray(origin, float)[None], direction, both_sides)[0][0]
+        t = t - self.model.flex_radius[self.flex_id]         # m, to the grown surface, as in rays()
         return None if np.isinf(t) else float(t)
 
     # ------------------------------------------------------------------ forces

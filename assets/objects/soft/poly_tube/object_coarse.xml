@@ -1,0 +1,9 @@
+<mujoco model="poly_tube_coarse">
+  <worldbody>
+    <flexcomp name="poly_tube" type="mesh" file="mesh_coarse.obj" dim="3" dof="quadratic" origin="4.3054e-06 0.000117573 0.0455774"
+              pos="0 0 0" mass="0.3" radius="0.001" rgba="0.85 0.75 0.80 1">
+      <elasticity young="25000" poisson="0.25" damping="0.002"/>
+      <contact selfcollide="none" friction="0.4"/>
+    </flexcomp>
+  </worldbody>
+</mujoco>

@@ -2,6 +2,7 @@ import mujoco
 import time
 import mujoco.viewer
 import numpy as np
+from objects import add_object, OBJ_BODY
 
 WAYPOINTS = [
     (0, np.array([0.0, 0.0, 0.7])),     # start
@@ -25,7 +26,9 @@ for t in [0.0, 0.5, 1, 3]:
     print("time: ", t, " target: ", carrier_target(t))
 
 
-model = mujoco.MjModel.from_xml_path("models/table.xml")
+scene = mujoco.MjSpec.from_file("models/table.xml")   # empty table
+add_object(scene, "cube", long_axis_x=False)          # the cube comes from the catalog, like every object
+model = scene.compile()
 data = mujoco.MjData(model)
 
 mid = model.body("carrier").mocapid[0]
@@ -51,6 +54,6 @@ with mujoco.viewer.launch_passive(model, data) as viewer:
         if remaining > 0:
             time.sleep(remaining)
 
-    print("cube position:", data.body("cube").xpos)
+    print("cube position:", data.body(OBJ_BODY).xpos)
 
     while viewer.is_running(): viewer.sync()

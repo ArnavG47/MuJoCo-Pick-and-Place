@@ -1,0 +1,9 @@
+<mujoco model="cube">
+  <!-- The 50 mm test cube from the Day 1 trials, in the same layout as a scanned object:
+       one body named "model" with collision geoms and no joint or mass (src/objects.py adds both). -->
+  <worldbody>
+    <body name="model">
+      <geom name="box" type="box" size="0.025 0.025 0.025"/>
+    </body>
+  </worldbody>
+</mujoco>

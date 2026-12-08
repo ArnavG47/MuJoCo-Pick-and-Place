@@ -16,3 +16,8 @@
 - friction in the finger end effectors was changed by altering the shape the friction acts upon. The default is a cone 
 - mass and friction of scene live in mjModel and positions live in mjData
 - seed is incremented each rep in run_batch
+
+## Ros 2
+- we are importing a URDF and MJCF description of the frank panda robot arm
+- using both even though we can simply feed a URDF to MuJoCo because a MJCF is much more descriptive for better simulations in mujoco. e.g. a URDF has no actuators, equality constraints, or scene items.
+- in order to use both the names of joints must match and also the limits of the joints should also match. The most restrictive of the two models will be used for limits

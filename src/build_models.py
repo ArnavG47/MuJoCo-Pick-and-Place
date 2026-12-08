@@ -1,5 +1,6 @@
 import mujoco
-from objects import add_object
+from objects import add_object, object_info, CATALOG
+from flex_contact import flex_scene_xml
 
 SCENE_XML = "models/table.xml"
 GRIPPER_XML = "models/converted/robotiq_2f85.xml"
@@ -15,8 +16,31 @@ CLOSED_TIP_Z = 0.1628     # m from gripper base to closed tip
 WELD_SOLREF = [0.002, 1]
 FLANGE_START = [0, 0, 0.7]
 
-def make_flange_scene():
-    scene = mujoco.MjSpec.from_file(str(SCENE_XML))
+def make_soft_table_scene(key: str) -> mujoco.MjSpec:
+    """Table scene with soft object `key` (objects.CATALOG) on it.
+
+    MjSpec.attach() drops flexes, so the <flexcomp> text goes into the XML before it is parsed.
+    Soft objects need the "discrete" integrator (MuJoCo 3.16 refuses flex elasticity under
+    implicit, and Euler blows up for light or stiff soft objects). Rigid scenes keep Euler.
+    """
+    with open(SCENE_XML) as f:
+        text = f.read()
+    flex_xml = flex_scene_xml(key, pos=object_info(key, False)["pos"], coarse=True)
+    text = text.replace("</worldbody>", flex_xml + "\n  </worldbody>")
+    scene = mujoco.MjSpec.from_string(text)
+    scene.option.integrator = mujoco.mjtIntegrator.mjINT_DISCRETE
+    return scene
+
+
+def make_flange_scene(obj: str, long_axis_x: bool, tool: str):
+    """Table scene with object `obj` (key in objects.CATALOG) and a free flange body for the tool.
+    long_axis_x: how to turn the object, see objects.object_info. tool: "finger" / "suction", for
+    the object's start pose (a soft object's pose is applied later, in trial_runner)."""
+    kind = CATALOG[obj]["kind"]
+    if kind == "soft":
+        scene = make_soft_table_scene(obj)
+    else:
+        scene = mujoco.MjSpec.from_file(str(SCENE_XML))   # empty table
 
     #create a normal carrier body which will have a real velocity unlike a mocap
     flange = scene.worldbody.add_body(name="flange", pos=FLANGE_START)
@@ -29,13 +53,34 @@ def make_flange_scene():
     
     # add a frame to the flange body, rotated by FLIP_DOWN
     frame = flange.add_frame(name="rot_frame", quat=[0, 1, 0, 0])
+
+    if kind == "rigid":
+        add_object(scene, obj, long_axis_x, tool)   # puts the rigid object on the table
     return scene, flange, frame
 
-def build_finger_scene(obj: str | None = None) -> mujoco.MjSpec:
-    """obj: key in objects.OBJECTS, or None for the cube."""
-    scene, flange, frame = make_flange_scene()
-    if obj is not None:
-        add_object(scene, obj, long_axis_x=False)   # narrow side faces the fingers
+def add_wrist_ft(scene: mujoco.MjSpec, body_name: str):
+    """Wrist force/torque sensor where the tool bolts to the flange, like a Robotiq FT 300.
+
+    Site "ft" sits at the origin of the tool's base body (the mounting face). MuJoCo's force and
+    torque sensors report the force (N) and torque (N m) between that body (with everything
+    hanging off it: fingers or cups, and a held object through its contacts) and its parent, the
+    flange, in the site frame. The accelerometer (m/s^2, includes gravity) lets trial_runner
+    take out the tool's own inertia, as a robot's payload compensation does.
+    Sites and sensors add no mass and no contacts, so the physics is unchanged.
+    group=4 keeps the site out of the renders (the viewer and GIFs show site groups 0-2).
+    """
+    scene.body(body_name).add_site(name="ft", pos=[0, 0, 0], size=[0.005, 0, 0], group=4)
+    scene.add_sensor(name="wrist_force", type=mujoco.mjtSensor.mjSENS_FORCE,
+                     objtype=mujoco.mjtObj.mjOBJ_SITE, objname="ft")
+    scene.add_sensor(name="wrist_torque", type=mujoco.mjtSensor.mjSENS_TORQUE,
+                     objtype=mujoco.mjtObj.mjOBJ_SITE, objname="ft")
+    scene.add_sensor(name="wrist_accel", type=mujoco.mjtSensor.mjSENS_ACCELEROMETER,
+                     objtype=mujoco.mjtObj.mjOBJ_SITE, objname="ft")
+
+
+def build_finger_scene(obj: str) -> mujoco.MjSpec:
+    """obj: key in objects.CATALOG."""
+    scene, flange, frame = make_flange_scene(obj, long_axis_x=False, tool="finger")   # narrow side faces the fingers
     gripper = mujoco.MjSpec.from_file(str(GRIPPER_XML))
 
     # TODO 2: attach the gripper spec into that frame with PREFIX
@@ -47,6 +92,7 @@ def build_finger_scene(obj: str | None = None) -> mujoco.MjSpec:
                                                          size=[0.005, 0, 0], rgba=[0, 1, 0, 1])
     scene.body(G_PREFIX + "robotiq_85_base_link").add_site(name="closed_tip", pos=[0, 0, CLOSED_TIP_Z],
                                                          size=[0.005, 0, 0], rgba=[1, 0, 0, 1])
+    add_wrist_ft(scene, G_PREFIX + "robotiq_85_base_link")
 
     return scene
 
@@ -83,11 +129,9 @@ def make_epick_spec(cup_r: float, spacing: float, f_cup: float) -> mujoco.MjSpec
         actuator.set_to_adhesion(f_cup)
     return spec
 
-def build_suction_scene(obj: str | None = None, **params) -> mujoco.MjSpec:
-    """obj: key in objects.OBJECTS, or None for the cube. params: make_epick_spec args."""
-    scene, flange, frame = make_flange_scene()
-    if obj is not None:
-        add_object(scene, obj, long_axis_x=True)    # long side runs along the cup spacing
+def build_suction_scene(obj: str, **params) -> mujoco.MjSpec:
+    """obj: key in objects.CATALOG. params: make_epick_spec args."""
+    scene, flange, frame = make_flange_scene(obj, long_axis_x=True, tool="suction")    # long side runs along the cup spacing
     suction = make_epick_spec(**params)
 
     # TODO 2: attach the suction spec into that frame with PREFIX
@@ -95,15 +139,16 @@ def build_suction_scene(obj: str | None = None, **params) -> mujoco.MjSpec:
     # TODO 3: add a site named "grasp" on the gripper base body at [0, 0, GRASP_Z]
     scene.body(S_PREFIX + "epick").add_site(name="grasp", pos=[0, 0, SUCTION_GRASP_Z],
                                                          size=[0.005, 0, 0], rgba=[0, 1, 0, 1])
+    add_wrist_ft(scene, S_PREFIX + "epick")
     return scene
 
 if __name__ == "__main__":
-    spec = build_finger_scene()
+    spec = build_finger_scene("cube")
     spec.compile()          # fail early if attach broke something
     spec.to_file(OUT)
     print("gripper saved", OUT)
 
-    spec = build_suction_scene(**SUCTION_DEFAULTS)
+    spec = build_suction_scene("cube", **SUCTION_DEFAULTS)
     spec.compile()          # fail early if attach broke something
     spec.to_file(OUT_SUCTION)
     print("suction saved", OUT_SUCTION)

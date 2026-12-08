@@ -2,10 +2,12 @@ __pycache__/
 *:Zone.Identifier
 
 typings/
-LEARNING_CONTEXT.md
-MuJoCo_Trade_Study_Guides.md
 models/generated/
-.claude/
 .obsidian/
+.vscode/
 results/videos/
-CLAUDE.md.md
+
+# colcon workspace outputs
+ros2/build/
+ros2/install/
+ros2/log/

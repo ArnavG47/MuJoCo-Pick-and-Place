@@ -1,0 +1,9 @@
+<mujoco model="slipper">
+  <worldbody>
+    <flexcomp name="slipper" type="mesh" file="mesh.obj" dim="3" dof="quadratic" origin="0.0199903 0 0.00799981"
+              pos="0 0 0" mass="0.15" radius="0.001" rgba="0.55 0.45 0.65 1">
+      <elasticity young="50000" poisson="0.25" damping="0.002"/>
+      <contact selfcollide="none" friction="0.6"/>
+    </flexcomp>
+  </worldbody>
+</mujoco>
